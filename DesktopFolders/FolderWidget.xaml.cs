@@ -15,7 +15,6 @@ namespace DesktopFolders;
 /// </summary>
 public partial class FolderWidget : Window
 {
-    private const double LabelHeight = 26;
     private const double DragThreshold = 5;
 
     private static readonly int TaskbarCreatedMessage = Native.RegisterWindowMessage("TaskbarCreated");
@@ -29,6 +28,9 @@ public partial class FolderWidget : Window
     private Point? _pressPoint;
     private double _tileSize;
     private bool _iconsReady;
+    private bool _dragging;
+    private double _dragStartLeft;
+    private double _dragStartTop;
 
     public FolderModel Folder { get; }
 
@@ -90,15 +92,24 @@ public partial class FolderWidget : Window
     public void UpdateSize()
     {
         var cell = DesktopHost.GetIconCellSize();
+        double iconSize = DesktopHost.GetIconSize();
         Width = Math.Round(cell.Width * 2);
         Height = Math.Round(cell.Height * 2);
 
-        _tileSize = Math.Floor(Math.Min(Width - 14, Height - LabelHeight - 8));
+        // From the top of the upper row's icons to the bottom of the lower row's icons,
+        // so the tile lines up with the shortcuts next to it.
+        _tileSize = Math.Round(Math.Min(Width - 6, cell.Height + iconSize));
+        double tileTop = DesktopHost.IconTopMargin;
+
         var radius = new CornerRadius(_tileSize * 0.22);
         Tile.Width = TileShadow.Width = _tileSize;
         Tile.Height = TileShadow.Height = _tileSize;
+        Tile.Margin = TileShadow.Margin = new Thickness(0, tileTop, 0, 0);
         Tile.CornerRadius = TileShadow.CornerRadius = radius;
         Tile.Padding = new Thickness(_tileSize * 0.11);
+
+        // Label on the same line as the labels of the lower row of shortcuts.
+        LabelHost.Margin = new Thickness(0, tileTop + _tileSize + DesktopHost.LabelGap, 0, 0);
         Label.MaxWidth = Width - 8;
 
         Refresh();
@@ -196,34 +207,71 @@ public partial class FolderWidget : Window
             return;
 
         var now = PointToScreen(e.GetPosition(this));
-        if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
-            return;
 
-        if (Folder.IsLocked)
+        if (!_dragging)
         {
-            // Locked in place: a drag is neither a move nor a click.
-            _pressPoint = null;
-            ReleaseMouseCapture();
-            return;
+            if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
+                return;
+
+            if (Folder.IsLocked)
+            {
+                // Locked in place: a drag is neither a move nor a click.
+                _pressPoint = null;
+                ReleaseMouseCapture();
+                return;
+            }
+
+            DebugLog.Write($"widget drag start {start} -> {now}");
+            _dragging = true;
+            _dragStartLeft = Left;
+            _dragStartTop = Top;
         }
 
-        DebugLog.Write($"widget drag start {start} -> {now}");
+        // Our own drag instead of Window.DragMove, so a locked axis can stay put.
+        // Screen points are physical pixels; Left/Top are DIPs.
+        var dpi = VisualTreeHelper.GetDpi(this);
+        if (!Folder.LockHorizontal)
+            Left = _dragStartLeft + (now.X - start.X) / dpi.DpiScaleX;
+        if (!Folder.LockVertical)
+            Top = _dragStartTop + (now.Y - start.Y) / dpi.DpiScaleY;
+    }
+
+    private void EndDrag()
+    {
+        _dragging = false;
         _pressPoint = null;
-        ReleaseMouseCapture();
-        try
-        {
-            DragMove(); // Blocks until the button is released.
-        }
-        catch (InvalidOperationException)
-        {
-            return;
-        }
+
+        if (App.Current.SnapToGrid)
+            SnapToGrid(); // Land on the nearest grid cell, like desktop icons do.
+        else
+            App.Current.SaveWidgetPosition(Folder, Left, Top);
+    }
+
+    /// <summary>
+    /// Moves the widget to the nearest cell of the desktop icon grid and saves the position.
+    /// A locked axis keeps its exact position.
+    /// </summary>
+    public void SnapToGrid()
+    {
+        var spot = DesktopHost.SnapToGrid(new Point(Left, Top), WorkAreaRect, DesktopHost.GetIconCellSize());
+        if (!Folder.LockHorizontal)
+            Left = spot.X;
+        if (!Folder.LockVertical)
+            Top = spot.Y;
         App.Current.SaveWidgetPosition(Folder, Left, Top);
     }
 
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
+
+        if (_dragging)
+        {
+            EndDrag();
+            ReleaseMouseCapture();
+            return;
+        }
+
         bool wasClick = _pressPoint is not null;
         DebugLog.Write($"widget up, click={wasClick}");
         _pressPoint = null;
@@ -236,6 +284,8 @@ public partial class FolderWidget : Window
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
+        if (_dragging)
+            EndDrag(); // E.g. Alt+Tab in the middle of a drag: keep where it got to.
         _pressPoint = null;
     }
 
@@ -295,9 +345,11 @@ public partial class FolderWidget : Window
         menu.Items.Add(Item("Додати програму…", () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
         menu.Items.Add(Item("Перейменувати…", () => App.Current.OpenPanel(Folder, rename: true)));
 
-        var locked = Item("Закріпити на місці", () => App.Current.SetLocked(Folder, !Folder.IsLocked));
-        locked.IsChecked = Folder.IsLocked;
-        menu.Items.Add(locked);
+        menu.Items.Add(BuildLockMenu());
+
+        var snap = Item("Вирівнювати за сіткою", () => App.Current.SetSnapToGrid(!App.Current.SnapToGrid));
+        snap.IsChecked = App.Current.SnapToGrid;
+        menu.Items.Add(snap);
 
         menu.Items.Add(Item("Видалити папку", () => App.Current.DeleteFolder(Folder)));
         menu.Items.Add(new Separator());
@@ -311,6 +363,36 @@ public partial class FolderWidget : Window
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Вийти з DesktopFolders", () => App.Current.ExitApp()));
         return menu;
+    }
+
+    /// <summary>
+    /// "Закріпити" submenu. The three modes work like radio buttons: picking the active one again unlocks.
+    /// The hint on the right shows which way the widget can still be dragged.
+    /// </summary>
+    private MenuItem BuildLockMenu()
+    {
+        bool h = Folder.LockHorizontal, v = Folder.LockVertical;
+        var lockMenu = new MenuItem { Header = "Закріпити", IsChecked = h || v };
+
+        void AddMode(string header, string hint, bool lockH, bool lockV)
+        {
+            bool active = h == lockH && v == lockV;
+            var item = Item(header, () =>
+            {
+                if (active)
+                    App.Current.SetLock(Folder, false, false);
+                else
+                    App.Current.SetLock(Folder, lockH, lockV);
+            });
+            item.IsChecked = active;
+            item.InputGestureText = hint;
+            lockMenu.Items.Add(item);
+        }
+
+        AddMode("На місці", "не рухається", lockH: true, lockV: true);
+        AddMode("По горизонталі", "рух лише ↕", lockH: true, lockV: false);
+        AddMode("По вертикалі", "рух лише ↔", lockH: false, lockV: true);
+        return lockMenu;
     }
 
     private static MenuItem Item(string header, Action action, bool enabled = true)

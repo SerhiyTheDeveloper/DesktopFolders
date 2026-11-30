@@ -1,4 +1,5 @@
 using System.Windows;
+using Microsoft.Win32;
 
 namespace DesktopFolders;
 
@@ -31,6 +32,43 @@ public static class DesktopHost
         }
 
         return new Size(76, 100); // Typical "medium icons" cell at 100% scaling.
+    }
+
+    // Where Explorer draws things inside one icon cell (DIPs), measured on Windows 11
+    // with medium icons: the icon starts this far below the top of the cell,
+    // and the label text starts this far below the icon.
+    public const double IconTopMargin = 5.6;
+    public const double LabelGap = 2;
+
+    /// <summary>Desktop icon size in DIPs (View → Large / Medium / Small icons, or Ctrl+wheel). Read-only.</summary>
+    public static double GetIconSize()
+    {
+        try
+        {
+            using var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Bags\1\Desktop");
+            if (key?.GetValue("IconSize") is int size && size is >= 16 and <= 256)
+                return size;
+        }
+        catch
+        {
+            // Fall through to the default.
+        }
+        return 48; // "Medium icons".
+    }
+
+    /// <summary>
+    /// Nearest position on the desktop icon grid for a widget of <paramref name="cellsX"/>×<paramref name="cellsY"/> cells.
+    /// Like Explorer's "Align icons to grid", the grid starts at the top-left corner of the work area.
+    /// </summary>
+    public static Point SnapToGrid(Point topLeft, Rect workArea, Size cell, int cellsX = 2, int cellsY = 2)
+    {
+        int maxCol = Math.Max(0, (int)Math.Floor(workArea.Width / cell.Width) - cellsX);
+        int maxRow = Math.Max(0, (int)Math.Floor(workArea.Height / cell.Height) - cellsY);
+
+        int col = Math.Clamp((int)Math.Round((topLeft.X - workArea.Left) / cell.Width), 0, maxCol);
+        int row = Math.Clamp((int)Math.Round((topLeft.Y - workArea.Top) / cell.Height), 0, maxRow);
+
+        return new Point(workArea.Left + col * cell.Width, workArea.Top + row * cell.Height);
     }
 
     private static IntPtr FindDesktopListView()

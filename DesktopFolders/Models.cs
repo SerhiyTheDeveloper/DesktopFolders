@@ -58,8 +58,28 @@ public sealed class FolderModel
 
     public List<AppEntry> Apps { get; set; } = new();
 
-    /// <summary>Locked widgets can't be moved by dragging (clicks still open the folder).</summary>
-    public bool IsLocked { get; set; }
+    /// <summary>The horizontal position is fixed: the widget can only be dragged up and down.</summary>
+    public bool LockHorizontal { get; set; }
+
+    /// <summary>The vertical position is fixed: the widget can only be dragged left and right.</summary>
+    public bool LockVertical { get; set; }
+
+    /// <summary>Locked in place: can't be dragged at all (clicks still open the folder).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool IsLocked => LockHorizontal && LockVertical;
+
+    /// <summary>Reads the single "IsLocked" flag of older versions; never written back.</summary>
+    [System.Text.Json.Serialization.JsonPropertyName("IsLocked")]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? LegacyIsLocked
+    {
+        get => null;
+        set
+        {
+            if (value == true)
+                LockHorizontal = LockVertical = true;
+        }
+    }
 
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsFull => Apps.Count >= MaxApps;
@@ -68,6 +88,9 @@ public sealed class FolderModel
 public sealed class Config
 {
     public List<FolderModel> Folders { get; set; } = new();
+
+    /// <summary>Widgets snap to the desktop icon grid when dropped (on by default).</summary>
+    public bool SnapToGrid { get; set; } = true;
 }
 
 /// <summary>

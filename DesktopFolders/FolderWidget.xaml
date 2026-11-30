@@ -11,17 +11,14 @@
         AllowDrop="True"
         UseLayoutRounding="True"
         FontFamily="{StaticResource UiFont}">
+    <!-- Positions are set in code (UpdateSize) so the tile lines up with the desktop icons:
+         its top with the icons of the upper row, its bottom with the icons of the lower row,
+         and the label with the labels of the lower row. -->
     <Grid x:Name="Root">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*" />
-            <RowDefinition Height="Auto" />
-        </Grid.RowDefinitions>
-
         <!-- Soft shadow drawn by a separate element so the icons on the tile stay crisp. -->
         <Border x:Name="TileShadow"
-                Grid.Row="0"
                 HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
+                VerticalAlignment="Top"
                 Background="#B0181A1E"
                 IsHitTestVisible="False">
             <Border.Effect>
@@ -30,9 +27,8 @@
         </Border>
 
         <Border x:Name="Tile"
-                Grid.Row="0"
                 HorizontalAlignment="Center"
-                VerticalAlignment="Bottom"
+                VerticalAlignment="Top"
                 Background="#B0202228"
                 BorderBrush="#40FFFFFF"
                 BorderThickness="1"
@@ -40,7 +36,11 @@
             <UniformGrid x:Name="MiniGrid" Rows="3" Columns="3" />
         </Border>
 
-        <Border Grid.Row="1" Background="#01000000" Padding="4,5,4,2" HorizontalAlignment="Center">
+        <Border x:Name="LabelHost"
+                Background="#01000000"
+                Padding="4,0,4,2"
+                HorizontalAlignment="Center"
+                VerticalAlignment="Top">
             <TextBlock x:Name="Label"
                        Foreground="White"
                        FontSize="12"

@@ -140,6 +140,8 @@ public partial class App : Application
         if (double.IsNaN(folder.Left) || double.IsNaN(folder.Top) || !IsOnScreen(folder, widget))
         {
             var spot = FindFreeSpot(widget.Width, widget.Height, except: folder);
+            if (_config.SnapToGrid)
+                spot = DesktopHost.SnapToGrid(spot, SystemParameters.WorkArea, DesktopHost.GetIconCellSize());
             folder.Left = spot.X;
             folder.Top = spot.Y;
         }
@@ -332,9 +334,24 @@ public partial class App : Application
         }
     }
 
-    public void SetLocked(FolderModel folder, bool locked)
+    public bool SnapToGrid => _config.SnapToGrid;
+
+    /// <summary>Global "align to grid" switch. Turning it on lines up every widget that isn't locked.</summary>
+    public void SetSnapToGrid(bool enabled)
     {
-        folder.IsLocked = locked;
+        _config.SnapToGrid = enabled;
+        if (enabled)
+        {
+            foreach (var widget in _widgets.Values.Where(w => !w.Folder.IsLocked))
+                widget.SnapToGrid();
+        }
+        SaveConfig();
+    }
+
+    public void SetLock(FolderModel folder, bool horizontal, bool vertical)
+    {
+        folder.LockHorizontal = horizontal;
+        folder.LockVertical = vertical;
         SaveConfig();
     }
 

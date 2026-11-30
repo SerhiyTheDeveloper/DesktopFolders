@@ -17,8 +17,8 @@ Phone-style app folders for the Windows desktop.
 | Add an app | drag an `.exe`, a shortcut or a folder onto the widget, **or** click "+" in the open folder |
 | Remove an app | right-click the app in the open folder → "Прибрати з папки" (Remove from folder) |
 | Rename a folder | click its title in the open folder (Enter saves, Esc cancels) |
-| Move a widget | press and drag it |
-| Lock a widget in place | right-click the widget → "Закріпити на місці" (Lock in place). A locked widget can't be dragged; click the item again to unlock |
+| Move a widget | press and drag it. When you release it, it snaps to the desktop icon grid, like shortcuts do. To move it freely, untick "Вирівнювати за сіткою" (Align to grid) in the widget's right-click menu |
+| Lock a widget | right-click the widget → "Закріпити" (Lock) → "На місці" (in place: can't be dragged), "По горизонталі" (horizontal position fixed: moves only up and down) or "По вертикалі" (vertical position fixed: moves only left and right). Pick the checked mode again to unlock |
 | New folder | right-click a widget or the tray icon → "Нова папка" (New folder) |
 | Delete a folder | right-click the widget → "Видалити папку" (Delete folder). The apps themselves are not deleted |
 | Close the folder | click outside it or press Esc |
