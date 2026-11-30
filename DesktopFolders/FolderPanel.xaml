@@ -1,0 +1,100 @@
+<Window x:Class="DesktopFolders.FolderPanel"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="DesktopFolders"
+        WindowStyle="None"
+        AllowsTransparency="True"
+        Background="Transparent"
+        ShowInTaskbar="False"
+        Topmost="True"
+        ResizeMode="NoResize"
+        SizeToContent="WidthAndHeight"
+        AllowDrop="True"
+        UseLayoutRounding="True"
+        FontFamily="{StaticResource UiFont}">
+    <Window.Resources>
+        <Style x:Key="AppButton" TargetType="Button">
+            <Setter Property="Width" Value="96" />
+            <Setter Property="Height" Value="100" />
+            <Setter Property="Margin" Value="2" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="16" Padding="4,8,4,4">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="TitleBox" TargetType="TextBox">
+            <Setter Property="Foreground" Value="White" />
+            <Setter Property="CaretBrush" Value="White" />
+            <Setter Property="SelectionBrush" Value="#6060A5FA" />
+            <Setter Property="FontSize" Value="20" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MaxLength" Value="40" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TextBox">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="10" Padding="8,3">
+                            <ScrollViewer x:Name="PART_ContentHost" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#14FFFFFF" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#24FFFFFF" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <!-- The margin leaves room for the shadow inside the transparent window. -->
+    <Grid x:Name="Root" Margin="28" Opacity="0">
+        <Grid.RenderTransform>
+            <ScaleTransform x:Name="Scale" />
+        </Grid.RenderTransform>
+
+        <Border x:Name="Shadow" CornerRadius="28" Background="#F01C1D22" IsHitTestVisible="False">
+            <Border.Effect>
+                <DropShadowEffect BlurRadius="32" ShadowDepth="8" Direction="270" Opacity="0.5" />
+            </Border.Effect>
+        </Border>
+
+        <Border x:Name="Card"
+                CornerRadius="28"
+                Background="#F01C1D22"
+                BorderBrush="#30FFFFFF"
+                BorderThickness="1"
+                Padding="14,14,14,16">
+            <StackPanel>
+                <TextBox x:Name="TitleBox"
+                         Style="{StaticResource TitleBox}"
+                         Margin="2,0,2,10"
+                         ToolTip="Натисніть, щоб перейменувати" />
+                <UniformGrid x:Name="AppsGrid" Rows="3" Columns="3" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

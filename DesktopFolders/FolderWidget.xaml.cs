@@ -1,0 +1,315 @@
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+
+namespace DesktopFolders;
+
+/// <summary>
+/// The folder on the desktop: a 2×2-cell tile with mini icons. It lives at desktop level
+/// (owned by Explorer's desktop window and kept at the bottom of the Z-order), so normal
+/// windows cover it and "Show desktop" (Win+D) does not hide it.
+/// </summary>
+public partial class FolderWidget : Window
+{
+    private const double LabelHeight = 26;
+    private const double DragThreshold = 5;
+
+    private static readonly int TaskbarCreatedMessage = Native.RegisterWindowMessage("TaskbarCreated");
+
+    private static readonly Brush TileBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0x20, 0x22, 0x28)));
+    private static readonly Brush TileHoverBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xC8, 0x2C, 0x2F, 0x37)));
+    private static readonly Brush BorderNormalBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)));
+    private static readonly Brush BorderDropBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xFF, 0x60, 0xA5, 0xFA)));
+
+    private IntPtr _hwnd;
+    private Point? _pressPoint;
+    private double _tileSize;
+    private bool _iconsReady;
+
+    public FolderModel Folder { get; }
+
+    /// <summary>Set when the app itself closes the widget (delete / exit) — otherwise it gets recreated.</summary>
+    public bool ClosingIntentionally { get; set; }
+
+    public FolderWidget(FolderModel folder)
+    {
+        InitializeComponent();
+        Folder = folder;
+
+        // Own the window by the desktop (Progman) before it is created.
+        var progman = DesktopHost.FindProgman();
+        if (progman != IntPtr.Zero)
+            new WindowInteropHelper(this).Owner = progman;
+
+        Tile.MouseEnter += (_, _) => Tile.Background = TileHoverBrush;
+        Tile.MouseLeave += (_, _) => Tile.Background = TileBrush;
+
+        UpdateSize();
+
+        // Show the tiles right away and fill in the icons right after the first frame:
+        // loading shell icons is the slowest part of startup.
+        ContentRendered += (_, _) =>
+        {
+            if (_iconsReady)
+                return;
+            _iconsReady = true;
+            Dispatcher.BeginInvoke(Refresh, System.Windows.Threading.DispatcherPriority.Background);
+        };
+    }
+
+    /// <summary>Widget area in screen DIPs — the panel opens from here.</summary>
+    public Rect TileScreenRect
+    {
+        get
+        {
+            var offset = Tile.TranslatePoint(new Point(0, 0), this);
+            return new Rect(Left + offset.X, Top + offset.Y, Tile.ActualWidth, Tile.ActualHeight);
+        }
+    }
+
+    /// <summary>Work area (screen minus taskbar) of the monitor the widget is on, in DIPs.</summary>
+    public Rect WorkAreaRect
+    {
+        get
+        {
+            if (_hwnd == IntPtr.Zero)
+                return SystemParameters.WorkArea;
+            var area = System.Windows.Forms.Screen.FromHandle(_hwnd).WorkingArea;
+            var dpi = VisualTreeHelper.GetDpi(this);
+            return new Rect(area.Left / dpi.DpiScaleX, area.Top / dpi.DpiScaleY,
+                area.Width / dpi.DpiScaleX, area.Height / dpi.DpiScaleY);
+        }
+    }
+
+    // ---- Layout ----------------------------------------------------------------------------
+
+    public void UpdateSize()
+    {
+        var cell = DesktopHost.GetIconCellSize();
+        Width = Math.Round(cell.Width * 2);
+        Height = Math.Round(cell.Height * 2);
+
+        _tileSize = Math.Floor(Math.Min(Width - 14, Height - LabelHeight - 8));
+        var radius = new CornerRadius(_tileSize * 0.22);
+        Tile.Width = TileShadow.Width = _tileSize;
+        Tile.Height = TileShadow.Height = _tileSize;
+        Tile.CornerRadius = TileShadow.CornerRadius = radius;
+        Tile.Padding = new Thickness(_tileSize * 0.11);
+        Label.MaxWidth = Width - 8;
+
+        Refresh();
+    }
+
+    public void Refresh()
+    {
+        Label.Text = Folder.Name;
+        ToolTip = Folder.Apps.Count == 0
+            ? $"{Folder.Name}\nПеретягніть сюди програми або ярлики"
+            : null;
+
+        MiniGrid.Children.Clear();
+        if (_tileSize <= 0)
+            return;
+
+        double slot = (_tileSize - Tile.Padding.Left - Tile.Padding.Right - 2) / 3;
+        double iconSize = Math.Floor(slot * 0.8);
+
+        for (int i = 0; i < FolderModel.MaxApps; i++)
+        {
+            if (i < Folder.Apps.Count && _iconsReady)
+            {
+                var icon = AppVisuals.CreateIcon(Folder.Apps[i], iconSize);
+                icon.HorizontalAlignment = HorizontalAlignment.Center;
+                icon.VerticalAlignment = VerticalAlignment.Center;
+                MiniGrid.Children.Add(icon);
+            }
+            else
+            {
+                // Faint placeholders keep the 3×3 rhythm visible even in an empty folder.
+                MiniGrid.Children.Add(new Border
+                {
+                    Width = iconSize,
+                    Height = iconSize,
+                    CornerRadius = new CornerRadius(iconSize * 0.24),
+                    Background = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)),
+                });
+            }
+        }
+    }
+
+    // ---- Desktop level -----------------------------------------------------------------------
+
+    protected override void OnSourceInitialized(EventArgs e)
+    {
+        base.OnSourceInitialized(e);
+        _hwnd = new WindowInteropHelper(this).Handle;
+
+        // Tool window: never shows up in Alt+Tab or on the taskbar.
+        long style = Native.GetWindowLongPtr(_hwnd, Native.GWL_EXSTYLE).ToInt64();
+        style = (style | Native.WS_EX_TOOLWINDOW) & ~Native.WS_EX_APPWINDOW;
+        Native.SetWindowLongPtr(_hwnd, Native.GWL_EXSTYLE, new IntPtr(style));
+
+        HwndSource.FromHwnd(_hwnd)?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == Native.WM_WINDOWPOSCHANGING)
+        {
+            // Always stay at the bottom of the Z-order, i.e. right on top of the desktop.
+            var pos = Marshal.PtrToStructure<Native.WINDOWPOS>(lParam);
+            if ((pos.flags & Native.SWP_NOZORDER) == 0)
+            {
+                pos.hwndInsertAfter = Native.HWND_BOTTOM;
+                Marshal.StructureToPtr(pos, lParam, false);
+            }
+        }
+        else if (msg == TaskbarCreatedMessage && TaskbarCreatedMessage != 0)
+        {
+            // Explorer restarted: re-attach to the new desktop window.
+            var progman = DesktopHost.FindProgman();
+            if (progman != IntPtr.Zero)
+                Native.SetWindowLongPtr(_hwnd, Native.GWLP_HWNDPARENT, progman);
+        }
+        return IntPtr.Zero;
+    }
+
+    // ---- Mouse: click opens, drag moves --------------------------------------------------------
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonDown(e);
+        _pressPoint = PointToScreen(e.GetPosition(this));
+        DebugLog.Write($"widget down at {_pressPoint}");
+        CaptureMouse();
+        e.Handled = true;
+    }
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        base.OnMouseMove(e);
+        if (_pressPoint is not Point start || e.LeftButton != MouseButtonState.Pressed)
+            return;
+
+        var now = PointToScreen(e.GetPosition(this));
+        if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
+            return;
+
+        DebugLog.Write($"widget drag start {start} -> {now}");
+        _pressPoint = null;
+        ReleaseMouseCapture();
+        try
+        {
+            DragMove(); // Blocks until the button is released.
+        }
+        catch (InvalidOperationException)
+        {
+            return;
+        }
+        App.Current.SaveWidgetPosition(Folder, Left, Top);
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseLeftButtonUp(e);
+        bool wasClick = _pressPoint is not null;
+        DebugLog.Write($"widget up, click={wasClick}");
+        _pressPoint = null;
+        ReleaseMouseCapture();
+
+        if (wasClick)
+            App.Current.OpenPanel(Folder);
+    }
+
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        _pressPoint = null;
+    }
+
+    // ---- Drag & drop files ---------------------------------------------------------------------
+
+    protected override void OnDragEnter(DragEventArgs e)
+    {
+        base.OnDragEnter(e);
+        UpdateDropState(e);
+    }
+
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        base.OnDragOver(e);
+        UpdateDropState(e);
+    }
+
+    protected override void OnDragLeave(DragEventArgs e)
+    {
+        base.OnDragLeave(e);
+        Tile.BorderBrush = BorderNormalBrush;
+    }
+
+    protected override void OnDrop(DragEventArgs e)
+    {
+        base.OnDrop(e);
+        Tile.BorderBrush = BorderNormalBrush;
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
+            App.Current.AddApps(Folder, files);
+        e.Handled = true;
+    }
+
+    private void UpdateDropState(DragEventArgs e)
+    {
+        bool ok = e.Data.GetDataPresent(DataFormats.FileDrop) && !Folder.IsFull;
+        e.Effects = ok ? DragDropEffects.Link : DragDropEffects.None;
+        Tile.BorderBrush = ok ? BorderDropBrush : BorderNormalBrush;
+        e.Handled = true;
+    }
+
+    // ---- Context menu --------------------------------------------------------------------------
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        base.OnMouseRightButtonUp(e);
+        var menu = BuildMenu();
+        menu.PlacementTarget = this;
+        menu.IsOpen = true;
+        e.Handled = true;
+    }
+
+    private ContextMenu BuildMenu()
+    {
+        var menu = new ContextMenu();
+
+        menu.Items.Add(Item("Відкрити", () => App.Current.OpenPanel(Folder)));
+        menu.Items.Add(Item("Додати програму…", () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
+        menu.Items.Add(Item("Перейменувати…", () => App.Current.OpenPanel(Folder, rename: true)));
+        menu.Items.Add(Item("Видалити папку", () => App.Current.DeleteFolder(Folder)));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Нова папка", () => App.Current.CreateFolder()));
+
+        var autoStart = Item("Запускати разом з Windows", TrayIcon.ToggleAutoStart);
+        autoStart.IsCheckable = false;
+        autoStart.IsChecked = AutoStart.IsEnabled;
+        menu.Items.Add(autoStart);
+
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Item("Вийти з DesktopFolders", () => App.Current.ExitApp()));
+        return menu;
+    }
+
+    private static MenuItem Item(string header, Action action, bool enabled = true)
+    {
+        var item = new MenuItem { Header = header, IsEnabled = enabled };
+        item.Click += (_, _) => action();
+        return item;
+    }
+
+    private static Brush Freeze(Brush brush)
+    {
+        brush.Freeze();
+        return brush;
+    }
+}
