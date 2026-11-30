@@ -1,86 +1,111 @@
 # DesktopFolders
 
-Папки програм на робочому столі Windows, як на телефоні.
+**English** | [Українська](README.uk.md)
 
-- На робочому столі є віджет-папка розміром **2×2 іконки** з мініатюрами програм.
-- **Один клік** по віджету відкриває папку **на тому ж місці**, трохи більшою.
-- **Один клік** по програмі запускає її, і папка закривається.
-- У папці може бути до **9 програм** (сітка 3×3).
+Phone-style app folders for the Windows desktop.
 
-## Як користуватися
+- A folder lives on the desktop as a widget the size of **2×2 icons**, showing mini icons of the apps inside.
+- **One click** on the widget opens the folder **in the same place**, slightly larger.
+- **One click** on an app launches it and closes the folder.
+- A folder holds up to **9 apps** (3×3 grid).
 
-| Дія | Як |
+## Usage
+
+| Action | How |
 |---|---|
-| Відкрити папку | клік по віджету |
-| Додати програму | перетягніть `.exe`, ярлик чи папку на віджет **або** натисніть «+» у відкритій папці |
-| Прибрати програму | правий клік по програмі у відкритій папці → «Прибрати з папки» |
-| Перейменувати | клік по назві у відкритій папці (Enter зберігає, Esc скасовує) |
-| Перемістити віджет | затисніть і перетягніть |
-| Нова папка | правий клік по віджету або значок у треї → «Нова папка» |
-| Видалити папку | правий клік по віджету → «Видалити папку» (програми не видаляються) |
-| Закрити папку | клік поза нею або Esc |
+| Open a folder | click the widget |
+| Add an app | drag an `.exe`, a shortcut or a folder onto the widget, **or** click "+" in the open folder |
+| Remove an app | right-click the app in the open folder → "Прибрати з папки" (Remove from folder) |
+| Rename a folder | click its title in the open folder (Enter saves, Esc cancels) |
+| Move a widget | press and drag it |
+| New folder | right-click a widget or the tray icon → "Нова папка" (New folder) |
+| Delete a folder | right-click the widget → "Видалити папку" (Delete folder). The apps themselves are not deleted |
+| Close the folder | click outside it or press Esc |
 
-Програма працює у фоні, її значок видно біля годинника (у треї). Пам'яті вона займає приблизно 30–60 МБ.
+When you add a shortcut, the folder keeps its own copy of it. You can delete the original from the desktop afterwards, just like moving an app into a folder on a phone.
 
-## Запуск
+The app runs in the background, with an icon in the system tray. Only one instance runs at a time: starting it again does nothing. While idle it uses no CPU and about 130–150 MB of RAM.
 
-Потрібен .NET 10 Desktop Runtime. Для розробки — .NET 10 SDK / Visual Studio 2026.
+> The user interface is currently in Ukrainian.
+
+## Requirements
+
+- Windows 10/11 x64 (developed and tested on Windows 11)
+- [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
+- For development: .NET 10 SDK or Visual Studio 2026
+
+## Running
+
+From the repository root:
 
 ```powershell
 dotnet run --project DesktopFolders
 ```
 
-### Окремий `.exe`
+### Standalone build
 
 ```powershell
 dotnet publish DesktopFolders -c Release -o publish
 ```
 
-Готовий файл — `publish\DesktopFolders.exe`. Його можна скопіювати в будь-яку постійну папку, наприклад `%LOCALAPPDATA%\Programs\DesktopFolders`.
+The result is in `publish\`: run `DesktopFolders.exe` (the other files next to it are needed too). Release builds are precompiled with ReadyToRun, so the app starts in about half a second.
 
-**Автозапуск** вмикається вже з **цього** `.exe`: правий клік по віджету → «Запускати разом з Windows». Автозапуск запам'ятовує шлях до файлу, тому вмикайте його вже після того, як поклали `.exe` на постійне місце.
+Copy the `publish\` contents to a permanent location, for example `%LOCALAPPDATA%\Programs\DesktopFolders`.
 
-Автозапуск працює через Планувальник завдань, а не через звичайний список автозавантаження. Програми зі звичайного списку Windows запускає із затримкою і по черзі, тож віджети з'являлися б через 15–20 с після робочого столу. Завдання з Планувальника стартує одразу при вході в систему. Якщо програма запустилася раніше, ніж Explorer показав робочий стіл, вона чекає на нього.
+### Start with Windows
 
-Якщо автозапуск був увімкнений старою версією (через реєстр `HKCU\...\Run`), він автоматично переноситься в Планувальник під час наступного запуску.
+Right-click a widget → "Запускати разом з Windows" (Start with Windows). Autostart remembers the path of the running `.exe`, so turn it on only after the app is in its permanent location.
 
-## Що програма змінює на ПК
+Autostart uses a Task Scheduler task with a logon trigger instead of the usual startup list. Windows launches startup-list apps with a delay, one by one, so the widgets would appear 15–20 seconds after the desktop. A scheduler task starts right at logon. If the app starts before Explorer has drawn the desktop, it waits for the desktop.
 
-| Що | Де |
+## What it changes on your PC
+
+| What | Where |
 |---|---|
-| Налаштування (папки, програми, позиції) | `%APPDATA%\DesktopFolders\config.json` |
-| Копії ярликів, доданих у папки (тому ярлик зі столу після додавання можна видалити) | `%APPDATA%\DesktopFolders\Shortcuts` |
-| Автозапуск (лише якщо ввімкнути) | завдання `DesktopFolders (<ім'я користувача>)` у Планувальнику завдань, яке запускає програму при вході в систему від вашого імені й без прав адміністратора |
+| Settings (folders, apps, positions) | `%APPDATA%\DesktopFolders\config.json` |
+| Copies of shortcuts added to folders | `%APPDATA%\DesktopFolders\Shortcuts` |
+| Autostart (only if you turn it on) | Task Scheduler task `DesktopFolders (<user name>)`, which runs the app at logon as you, without admin rights |
 
-Більше нічого не змінюється:
-- права адміністратора не потрібні й не запитуються;
-- системні налаштування не змінюються;
-- інші програми лише читаються (їхні іконки) і запускаються, коли ви клікаєте;
-- мережа не використовується.
+Nothing else is touched:
+- admin rights are never needed or requested;
+- system settings are not changed;
+- other apps are only read (for their icons) and launched when you click them;
+- no network access.
 
-## Як повністю прибрати з ПК
+## Uninstalling
 
-Є два способи:
-- значок у треї → **«Прибрати все з ПК і вийти…»**;
-- або закрийте програму й виконайте:
+Either:
+- tray icon → "Прибрати все з ПК і вийти…" (Remove everything and exit);
+- or exit the app and run:
   ```powershell
   DesktopFolders.exe --uninstall
   ```
 
-Обидва способи вимикають автозапуск і видаляють `%APPDATA%\DesktopFolders`. Після цього достатньо видалити саму папку з програмою.
+Both turn off autostart and delete `%APPDATA%\DesktopFolders`. After that, just delete the app's folder.
 
-## Як це влаштовано
+## Troubleshooting
 
-| Файл | Що робить |
+- Errors are logged to `%APPDATA%\DesktopFolders\error.log`.
+- For a detailed log, set the environment variable `DESKTOPFOLDERS_DEBUG=1` before starting the app. It writes `%APPDATA%\DesktopFolders\debug.log`.
+
+## How it works
+
+The widget is an ordinary transparent window. It is owned by Explorer's desktop window (`Progman`) and always kept at the bottom of the window order, so it sits right on top of the wallpaper. Other windows cover it, and "Show desktop" (Win+D) does not hide it. Its size is two desktop icon cells in each direction, read from Explorer's icon list.
+
+| File | Role |
 |---|---|
-| `FolderWidget` | віджет на робочому столі. Ним «володіє» вікно робочого столу Explorer, і він завжди лишається під іншими вікнами, тому Win+D його не ховає |
-| `FolderPanel` | відкрита папка |
-| `App` | запуск, збереження, операції з папками, `--uninstall` |
-| `TrayIcon` | значок у треї |
-| `IconLoader` | великі іконки програм через Windows Shell |
-| `DesktopHost` | розмір однієї клітинки іконок робочого столу (віджет займає 2×2) |
-| `AutoStart` | автозапуск через Планувальник завдань (`schtasks.exe`), а також перенесення старого автозапуску з `HKCU\...\Run` |
+| `App.xaml.cs` | startup, single instance, folder operations, saving, `--uninstall` |
+| `FolderWidget` | the desktop widget: mini icons, click / drag / drop, context menu |
+| `FolderPanel` | the opened folder: grows out of the widget, launches apps |
+| `Models.cs` | data model and `config.json` storage |
+| `ShortcutStore.cs` | the folder's own copies of shortcuts |
+| `IconLoader.cs` | large app icons through the Windows Shell (`IShellItemImageFactory`) |
+| `AppVisuals.cs` | shared app icon look, with a letter tile when there is no icon |
+| `DesktopHost.cs` | finds the desktop window and the icon cell size |
+| `AutoStart.cs` | autostart through Task Scheduler (`schtasks.exe`) |
+| `TrayIcon.cs` | tray icon and its menu |
+| `Native.cs` | WinAPI declarations |
 
-## Ліцензія
+## License
 
-MIT — див. [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE).
