@@ -199,6 +199,14 @@ public partial class FolderWidget : Window
         if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
             return;
 
+        if (Folder.IsLocked)
+        {
+            // Locked in place: a drag is neither a move nor a click.
+            _pressPoint = null;
+            ReleaseMouseCapture();
+            return;
+        }
+
         DebugLog.Write($"widget drag start {start} -> {now}");
         _pressPoint = null;
         ReleaseMouseCapture();
@@ -286,6 +294,11 @@ public partial class FolderWidget : Window
         menu.Items.Add(Item("Відкрити", () => App.Current.OpenPanel(Folder)));
         menu.Items.Add(Item("Додати програму…", () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
         menu.Items.Add(Item("Перейменувати…", () => App.Current.OpenPanel(Folder, rename: true)));
+
+        var locked = Item("Закріпити на місці", () => App.Current.SetLocked(Folder, !Folder.IsLocked));
+        locked.IsChecked = Folder.IsLocked;
+        menu.Items.Add(locked);
+
         menu.Items.Add(Item("Видалити папку", () => App.Current.DeleteFolder(Folder)));
         menu.Items.Add(new Separator());
         menu.Items.Add(Item("Нова папка", () => App.Current.CreateFolder()));

@@ -18,6 +18,7 @@ Phone-style app folders for the Windows desktop.
 | Remove an app | right-click the app in the open folder → "Прибрати з папки" (Remove from folder) |
 | Rename a folder | click its title in the open folder (Enter saves, Esc cancels) |
 | Move a widget | press and drag it |
+| Lock a widget in place | right-click the widget → "Закріпити на місці" (Lock in place). A locked widget can't be dragged; click the item again to unlock |
 | New folder | right-click a widget or the tray icon → "Нова папка" (New folder) |
 | Delete a folder | right-click the widget → "Видалити папку" (Delete folder). The apps themselves are not deleted |
 | Close the folder | click outside it or press Esc |

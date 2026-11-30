@@ -58,6 +58,9 @@ public sealed class FolderModel
 
     public List<AppEntry> Apps { get; set; } = new();
 
+    /// <summary>Locked widgets can't be moved by dragging (clicks still open the folder).</summary>
+    public bool IsLocked { get; set; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public bool IsFull => Apps.Count >= MaxApps;
 }

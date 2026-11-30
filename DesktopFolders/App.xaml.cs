@@ -332,6 +332,12 @@ public partial class App : Application
         }
     }
 
+    public void SetLocked(FolderModel folder, bool locked)
+    {
+        folder.IsLocked = locked;
+        SaveConfig();
+    }
+
     public void SaveWidgetPosition(FolderModel folder, double left, double top)
     {
         folder.Left = left;
