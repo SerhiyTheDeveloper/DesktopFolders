@@ -10,7 +10,7 @@
     <AssemblyName>DesktopFolders</AssemblyName>
     <RootNamespace>DesktopFolders</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
     <!-- DPI awareness is declared in app.manifest on purpose: WPF owns the windows, WinForms only the tray icon. -->
     <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
