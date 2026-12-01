@@ -23,6 +23,7 @@ Phone-style app folders for the Windows desktop.
 | Move a widget | press and drag it. When you release it, it snaps to the desktop icon grid, like shortcuts do. To move it freely, untick "Align to grid" in the widget's right-click menu |
 | Lock a widget | right-click the widget → "Lock" → "In place" (can't be dragged), "Horizontal position" (moves only up and down) or "Vertical position" (moves only left and right). Pick the checked mode again to unlock |
 | New folder | right-click a widget or the tray icon → "New folder" |
+| Change a folder's colour and transparency | right-click the widget → "Customize…". Changes show right away; "Save" keeps them, "Cancel" puts back what was there, "Reset to default" returns to the standard look |
 | Delete a folder | right-click the widget → "Delete folder". The apps themselves are not deleted |
 | Change the language | right-click a widget or the tray icon → "Language" → English / Українська |
 | Close the folder | click outside it or press Esc |
@@ -124,6 +125,7 @@ The widget is an ordinary transparent window. It is owned by Explorer's desktop 
 | `ShortcutStore.cs` | the folder's own copies of shortcuts |
 | `DesktopShortcuts.cs` | moving shortcuts between the desktop and folders (Recycle Bin, shortcuts for dragging out) |
 | `Loc.cs` | all interface texts in English and Ukrainian |
+| `FolderStyle.cs`, `CustomizeWindow` | a folder's colour and transparency, and the window to change them |
 | `IconLoader.cs` | large app icons through the Windows Shell (`IShellItemImageFactory`) |
 | `AppVisuals.cs` | shared app icon look, with a letter tile when there is no icon |
 | `DesktopHost.cs` | finds the desktop window and the icon cell size |

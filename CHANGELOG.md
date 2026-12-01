@@ -5,6 +5,7 @@ GitHub release (see `.github/workflows/release.yml`), so write it for people who
 
 ## Unreleased
 
+- **Customize a folder's look**: right-click a widget → Customize… to pick a tile colour (palette or any colour) and transparency, with a live preview and a reset to the standard look. The opened folder follows the same colour, with dark text on light colours.
 - **Dragging an app out of a folder shows its real icon and name** under the mouse, at the size of your desktop icons, like dragging a shortcut in File Explorer (it used to be a generic placeholder).
 - Files dragged from File Explorer onto a widget now keep showing their icon over the widget too.
 

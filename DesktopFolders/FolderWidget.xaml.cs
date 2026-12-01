@@ -19,8 +19,6 @@ public partial class FolderWidget : Window
 
     private static readonly int TaskbarCreatedMessage = Native.RegisterWindowMessage("TaskbarCreated");
 
-    private static readonly Brush TileBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xB0, 0x20, 0x22, 0x28)));
-    private static readonly Brush TileHoverBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xC8, 0x2C, 0x2F, 0x37)));
     private static readonly Brush BorderNormalBrush = Freeze(new SolidColorBrush(Color.FromArgb(0x40, 0xFF, 0xFF, 0xFF)));
     private static readonly Brush BorderDropBrush = Freeze(new SolidColorBrush(Color.FromArgb(0xFF, 0x60, 0xA5, 0xFA)));
 
@@ -47,8 +45,8 @@ public partial class FolderWidget : Window
         if (progman != IntPtr.Zero)
             new WindowInteropHelper(this).Owner = progman;
 
-        Tile.MouseEnter += (_, _) => Tile.Background = TileHoverBrush;
-        Tile.MouseLeave += (_, _) => Tile.Background = TileBrush;
+        Tile.MouseEnter += (_, _) => Tile.Background = FolderStyle.TileHover(Folder);
+        Tile.MouseLeave += (_, _) => Tile.Background = FolderStyle.Tile(Folder);
 
         UpdateSize();
 
@@ -89,7 +87,7 @@ public partial class FolderWidget : Window
 
         var background = Tile.Background;
         var border = Tile.BorderBrush;
-        Tile.Background = TileBrush;
+        Tile.Background = FolderStyle.Tile(Folder);
         Tile.BorderBrush = BorderNormalBrush;
         MiniGrid.Visibility = Visibility.Hidden;
         try
@@ -169,6 +167,12 @@ public partial class FolderWidget : Window
         Label.Text = Folder.Name;
         ToolTip = Folder.Apps.Count == 0 ? Loc.EmptyFolderTip(Folder.Name) : null;
 
+        // Colour and transparency (Customize…). The shadow layer under the tile has the same fill,
+        // so with the standard settings the tile looks exactly as before.
+        Tile.Background = Tile.IsMouseOver ? FolderStyle.TileHover(Folder) : FolderStyle.Tile(Folder);
+        TileShadow.Background = FolderStyle.Tile(Folder);
+        var emptySlot = FolderStyle.EmptySlot(Folder);
+
         MiniGrid.Children.Clear();
         if (_tileSize <= 0)
             return;
@@ -193,7 +197,7 @@ public partial class FolderWidget : Window
                     Width = iconSize,
                     Height = iconSize,
                     CornerRadius = new CornerRadius(iconSize * 0.24),
-                    Background = new SolidColorBrush(Color.FromArgb(0x16, 0xFF, 0xFF, 0xFF)),
+                    Background = emptySlot,
                 });
             }
         }
@@ -402,6 +406,7 @@ public partial class FolderWidget : Window
         menu.Items.Add(Item(Loc.Open, () => App.Current.OpenPanel(Folder)));
         menu.Items.Add(Item(Loc.AddApp, () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
         menu.Items.Add(Item(Loc.RenameFolderMenu, () => App.Current.OpenPanel(Folder, rename: true)));
+        menu.Items.Add(Item(Loc.Customize, () => App.Current.OpenCustomize(Folder)));
 
         menu.Items.Add(BuildLockMenu());
 

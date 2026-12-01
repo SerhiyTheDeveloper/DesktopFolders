@@ -488,6 +488,38 @@ public partial class App : Application
         Refresh(folder);
     }
 
+    // ---- Look of a folder (Customize…) ----------------------------------------------------------
+
+    private CustomizeWindow? _customize;
+
+    public void OpenCustomize(FolderModel folder)
+    {
+        if (!_widgets.TryGetValue(folder.Id, out var widget))
+            return;
+        _panel?.CloseImmediately();
+        _customize?.Close(); // One at a time; closing without Save puts that folder back as it was.
+
+        _customize = new CustomizeWindow(folder, widget.TileScreenRect, widget.WorkAreaRect);
+        _customize.Closed += (s, _) => { if (ReferenceEquals(_customize, s)) _customize = null; };
+        _customize.Show();
+        _customize.Activate();
+    }
+
+    /// <summary>Shows a not-yet-saved look on the widget (and the opened folder, if any).</summary>
+    public void PreviewFolderStyle(FolderModel folder)
+    {
+        if (_widgets.TryGetValue(folder.Id, out var widget))
+            widget.Refresh();
+        if (_panel?.Folder == folder)
+            _panel.Refresh();
+    }
+
+    public void SaveFolderStyle(FolderModel folder)
+    {
+        SaveConfig();
+        Refresh(folder); // Also refreshes the launcher's tiles.
+    }
+
     public string Language => Loc.Language;
 
     public void SetLanguage(string language)

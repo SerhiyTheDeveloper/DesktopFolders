@@ -58,6 +58,12 @@ public sealed class FolderModel
 
     public List<AppEntry> Apps { get; set; } = new();
 
+    /// <summary>Tile colour as "#RRGGBB"; null = the standard graphite.</summary>
+    public string? TileColor { get; set; }
+
+    /// <summary>Tile transparency from 0 (solid) to 0.9; null = the standard 31 %.</summary>
+    public double? TileTransparency { get; set; }
+
     /// <summary>The horizontal position is fixed: the widget can only be dragged up and down.</summary>
     public bool LockHorizontal { get; set; }
 

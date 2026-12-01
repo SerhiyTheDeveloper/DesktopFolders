@@ -67,12 +67,26 @@ public partial class FolderPanel : Window
 
     // ---- Content -------------------------------------------------------------------------------
 
-    private static readonly Brush HoverBrush = Frozen(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
-    private static readonly Brush PressedBrush = Frozen(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
     private static readonly Brush DropTargetBrush = Frozen(Color.FromArgb(0x40, 0x60, 0xA5, 0xFA));
+
+    // From the folder's colour (Customize…): white text and tints on dark folders, dark on light ones.
+    private Brush HoverBrush => FolderStyle.Tint(Folder, 0x1C / 255.0);
+    private Brush PressedBrush => FolderStyle.Tint(Folder, 0x33 / 255.0);
+    private Brush TextBrush => FolderStyle.Text(Folder);
+
+    /// <summary>Colour, transparency and text colour of the card.</summary>
+    private void ApplyStyle()
+    {
+        Card.Background = FolderStyle.Card(Folder);
+        Shadow.Background = FolderStyle.Card(Folder);
+        TitleBox.Foreground = TextBrush;
+        TitleBox.CaretBrush = TextBrush;
+        TitleBox.Effect = FolderStyle.TextShadow(Folder);
+    }
 
     private void BuildGrid()
     {
+        ApplyStyle();
         TitleBox.ToolTip = Loc.RenameTitleTip;
         AppsGrid.Children.Clear();
 
@@ -124,7 +138,7 @@ public partial class FolderPanel : Window
             {
                 RadiusX = 14,
                 RadiusY = 14,
-                Stroke = new SolidColorBrush(Color.FromArgb(0x70, 0xFF, 0xFF, 0xFF)),
+                Stroke = FolderStyle.Tint(Folder, 0x70 / 255.0),
                 StrokeThickness = 1.5,
                 StrokeDashArray = new DoubleCollection { 4, 3 },
             });
@@ -133,7 +147,7 @@ public partial class FolderPanel : Window
                 Text = "+",
                 FontSize = 30,
                 FontWeight = FontWeights.Light,
-                Foreground = new SolidColorBrush(Color.FromArgb(0xC0, 0xFF, 0xFF, 0xFF)),
+                Foreground = FolderStyle.Tint(Folder, 0xC0 / 255.0),
                 HorizontalAlignment = HorizontalAlignment.Center,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin = new Thickness(0, -4, 0, 0),
@@ -147,14 +161,15 @@ public partial class FolderPanel : Window
     }
 
     /// <summary>One cell of the 3×3 grid: icon + label, with hover highlight.</summary>
-    private static Border MakeItem(FrameworkElement icon, string text, out TextBlock label)
+    private Border MakeItem(FrameworkElement icon, string text, out TextBlock label)
     {
         icon.HorizontalAlignment = HorizontalAlignment.Center;
         label = new TextBlock
         {
             Text = text,
             FontSize = 12,
-            Foreground = Brushes.White,
+            Foreground = TextBrush,
+            Effect = FolderStyle.TextShadow(Folder),
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Width = 84,
@@ -220,6 +235,8 @@ public partial class FolderPanel : Window
         var box = new TextBox
         {
             Style = (Style)FindResource("AppNameBox"),
+            Foreground = TextBrush,
+            CaretBrush = TextBrush,
             Text = app.Name,
             Width = 88,
             Margin = new Thickness(0, 5, 0, 0),

@@ -32,6 +32,17 @@ public static class Loc
     public static string LockVertical => T("Vertical position", "По вертикалі");
     public static string LockVerticalHint => T("moves only ↔", "рух лише ↔");
     public static string AlignToGrid => T("Align to grid", "Вирівнювати за сіткою");
+    public static string Customize => T("Customize…", "Налаштувати вигляд…");
+
+    // ---- Customize window ----------------------------------------------------------------------
+    public static string CustomizeTitle(string name) => T($"Customize \"{name}\"", $"Вигляд папки «{name}»");
+    public static string Color => T("Colour", "Колір");
+    public static string OtherColor => T("Other colour…", "Інший колір…");
+    public static string DefaultColorTip => T("Standard", "Стандартний");
+    public static string Transparency => T("Transparency", "Прозорість");
+    public static string ResetToDefault => T("Reset to default", "Скинути до стандартних");
+    public static string Cancel => T("Cancel", "Скасувати");
+    public static string Save => T("Save", "Зберегти");
     public static string DeleteFolder => T("Delete folder", "Видалити папку");
     public static string NewFolder => T("New folder", "Нова папка");
     public static string StartWithWindows => T("Start with Windows", "Запускати разом з Windows");
