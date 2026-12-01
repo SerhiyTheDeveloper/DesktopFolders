@@ -3,7 +3,7 @@
 What changed in each version. The section of a version becomes the description of its
 GitHub release (see `.github/workflows/release.yml`), so write it for people who use the app.
 
-## Unreleased
+## v0.5.0 — 2026-12-01
 
 - **Customize a folder's look**: right-click a widget → Customize… to pick a tile colour (palette or any colour) and transparency, with a live preview and a reset to the standard look. The opened folder follows the same colour, with dark text on light colours.
 - **Dragging an app out of a folder shows its real icon and name** under the mouse, at the size of your desktop icons, like dragging a shortcut in File Explorer (it used to be a generic placeholder).
