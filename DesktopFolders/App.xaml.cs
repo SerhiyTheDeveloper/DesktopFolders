@@ -226,6 +226,20 @@ public partial class App : Application
         _snapshotTimer.Start();
     }
 
+    /// <summary>Appends to %APPDATA%\DesktopFolders\error.log (never while uninstalling).</summary>
+    public void LogError(string message)
+    {
+        if (_uninstalling)
+            return;
+        try
+        {
+            Directory.CreateDirectory(ConfigStore.DataDir);
+            File.AppendAllText(Path.Combine(ConfigStore.DataDir, "error.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}\n\n");
+        }
+        catch { }
+    }
+
     private void SaveSnapshotsNow()
     {
         if (_uninstalling)

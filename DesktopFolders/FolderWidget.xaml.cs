@@ -343,24 +343,28 @@ public partial class FolderWidget : Window
     {
         base.OnDragEnter(e);
         UpdateDropState(e);
+        ShellDragDrop.ImageEnter(this, e); // Keep showing the dragged icon over the widget.
     }
 
     protected override void OnDragOver(DragEventArgs e)
     {
         base.OnDragOver(e);
         UpdateDropState(e);
+        ShellDragDrop.ImageOver(this, e);
     }
 
     protected override void OnDragLeave(DragEventArgs e)
     {
         base.OnDragLeave(e);
         Tile.BorderBrush = BorderNormalBrush;
+        ShellDragDrop.ImageLeave();
     }
 
     protected override void OnDrop(DragEventArgs e)
     {
         base.OnDrop(e);
         Tile.BorderBrush = BorderNormalBrush;
+        ShellDragDrop.ImageDrop(this, e);
         // An app dragged out of an opened folder is not "new files" for this one.
         if (!e.Data.GetDataPresent(FolderPanel.InternalDragFormat)
             && e.Data.GetData(DataFormats.FileDrop) is string[] files)

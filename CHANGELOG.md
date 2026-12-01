@@ -3,6 +3,11 @@
 What changed in each version. The section of a version becomes the description of its
 GitHub release (see `.github/workflows/release.yml`), so write it for people who use the app.
 
+## Unreleased
+
+- **Dragging an app out of a folder shows its real icon and name** under the mouse, at the size of your desktop icons, like dragging a shortcut in File Explorer (it used to be a generic placeholder).
+- Files dragged from File Explorer onto a widget now keep showing their icon over the widget too.
+
 ## v0.4.0 — 2026-12-01
 
 - **Reorder apps** in an opened folder by dragging one onto another.

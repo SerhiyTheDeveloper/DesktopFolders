@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
 namespace DesktopFolders;
@@ -34,6 +35,7 @@ public partial class FolderPanel : Window
     private Point? _pressPoint;
     private TextBox? _renameBox;
     private bool _droppedInside;
+    private int _dragFromIndex = -1;
     private Border? _dropTarget;
 
     public FolderModel Folder { get; }
@@ -398,14 +400,11 @@ public partial class FolderPanel : Window
     private void StartDrag(AppEntry app, int index, Border item)
     {
         var shortcut = DesktopShortcuts.PrepareDragOut(app);
-        var data = new DataObject();
-        data.SetData(InternalDragFormat, index.ToString());
-        if (shortcut is not null)
-            data.SetData(DataFormats.FileDrop, new[] { shortcut });
 
         item.Opacity = 0.4;
         item.Background = Brushes.Transparent;
         _droppedInside = false;
+        _dragFromIndex = index;
 
         var result = DragDropEffects.None;
         _modalDepth++; // The folder must not close mid-drag when the focus wanders off.
@@ -413,11 +412,12 @@ public partial class FolderPanel : Window
         {
             // Move only: a target that would just copy the file (a browser, a chat) is refused,
             // so the app never leaves the folder by accident.
-            result = DragDrop.DoDragDrop(item, data, DragDropEffects.Move);
+            result = DragShortcut(shortcut, item);
         }
         finally
         {
             _modalDepth--;
+            _dragFromIndex = -1;
             item.Opacity = 1;
             SetDropTarget(null);
         }
@@ -434,10 +434,101 @@ public partial class FolderPanel : Window
             Activate();
     }
 
+    /// <summary>
+    /// The drag itself. Through the Windows shell when possible, so the mouse carries the
+    /// shortcut's real icon and name like in File Explorer; plain WPF drag otherwise
+    /// (or for an app whose file is gone, which can then only be reordered).
+    /// </summary>
+    private DragDropEffects DragShortcut(string? shortcut, Border item)
+    {
+        if (shortcut is not null)
+        {
+            try
+            {
+                var (image, offset) = RenderDragImage(item);
+                return (DragDropEffects)ShellDragDrop.DragFile(this, shortcut, InternalDragFormat,
+                    ShellDragDrop.DropEffectMove, image, offset);
+            }
+            catch (Exception ex)
+            {
+                App.Current.LogError($"shell drag failed, using plain drag: {ex}");
+            }
+        }
+
+        var data = new DataObject();
+        data.SetData(InternalDragFormat, "DesktopFolders");
+        if (shortcut is not null)
+            data.SetData(DataFormats.FileDrop, new[] { shortcut });
+        return DragDrop.DoDragDrop(item, data, DragDropEffects.Move);
+    }
+
+    /// <summary>
+    /// The picture under the mouse while an app is dragged: its icon and name, drawn like a
+    /// desktop shortcut and at the size of the desktop's own icons (white label with a shadow,
+    /// up to two lines), in real screen pixels. The cursor holds the icon at its middle.
+    /// </summary>
+    private (BitmapSource Image, Point Offset) RenderDragImage(Border item)
+    {
+        double width = DesktopHost.GetIconCellSize().Width;   // ~76 for medium icons
+        double iconSize = DesktopHost.GetIconSize();          // 48 for medium icons
+        const double top = 4;
+        var app = Folder.Apps[(int)item.Tag];
+
+        var icon = AppVisuals.CreateIcon(app, iconSize);
+        icon.HorizontalAlignment = HorizontalAlignment.Center;
+        var label = new TextBlock
+        {
+            Text = app.Name,
+            FontSize = 12,
+            FontFamily = FontFamily,
+            Foreground = Brushes.White,
+            TextAlignment = TextAlignment.Center,
+            TextWrapping = TextWrapping.Wrap,              // Two lines like desktop labels,
+            TextTrimming = TextTrimming.CharacterEllipsis, // then "…".
+            MaxHeight = 34,
+            Margin = new Thickness(2, 4, 2, 2),
+            Effect = new System.Windows.Media.Effects.DropShadowEffect
+            {
+                BlurRadius = 4, ShadowDepth = 1, Direction = 315, Opacity = 0.95, Color = Colors.Black,
+            },
+        };
+        var content = new StackPanel { Width = width, Margin = new Thickness(0, top, 0, 0) };
+        content.Children.Add(icon);
+        content.Children.Add(label);
+
+        content.Measure(new Size(width, double.PositiveInfinity));
+        content.Arrange(new Rect(new Point(0, 0), content.DesiredSize));
+        content.UpdateLayout();
+
+        var dpi = VisualTreeHelper.GetDpi(this);
+        var size = content.DesiredSize;
+        var bitmap = new RenderTargetBitmap(
+            (int)Math.Ceiling(size.Width * dpi.DpiScaleX), (int)Math.Ceiling(size.Height * dpi.DpiScaleY),
+            dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+        bitmap.Render(content);
+        bitmap.Freeze();
+
+        var offset = new Point(width / 2 * dpi.DpiScaleX, (top + iconSize / 2) * dpi.DpiScaleY);
+        return (bitmap, offset);
+    }
+
+    protected override void OnDragEnter(DragEventArgs e)
+    {
+        base.OnDragEnter(e);
+        UpdateDragEffects(e);
+        ShellDragDrop.ImageEnter(this, e);
+    }
+
     protected override void OnDragOver(DragEventArgs e)
     {
         base.OnDragOver(e);
-        if (e.Data.GetDataPresent(InternalDragFormat))
+        UpdateDragEffects(e);
+        ShellDragDrop.ImageOver(this, e);
+    }
+
+    private void UpdateDragEffects(DragEventArgs e)
+    {
+        if (IsOurDrag(e))
         {
             SetDropTarget(AppItemAt(e));
             e.Effects = DragDropEffects.Move;
@@ -451,20 +542,26 @@ public partial class FolderPanel : Window
         e.Handled = true;
     }
 
+    /// <summary>An app being dragged from this folder (not files coming from outside).</summary>
+    private bool IsOurDrag(DragEventArgs e) => _dragFromIndex >= 0 && e.Data.GetDataPresent(InternalDragFormat);
+
     protected override void OnDragLeave(DragEventArgs e)
     {
         base.OnDragLeave(e);
         SetDropTarget(null);
+        ShellDragDrop.ImageLeave();
     }
 
     protected override void OnDrop(DragEventArgs e)
     {
         base.OnDrop(e);
         SetDropTarget(null);
+        ShellDragDrop.ImageDrop(this, e);
 
-        if (e.Data.GetData(InternalDragFormat) is string fromText && int.TryParse(fromText, out int from))
+        if (IsOurDrag(e))
         {
             // Reorder: onto another app, or anywhere else in the folder → to the end.
+            int from = _dragFromIndex;
             _droppedInside = true;
             int to = AppItemAt(e)?.Tag is int index ? index : Folder.Apps.Count - 1;
             e.Effects = DragDropEffects.Move;
