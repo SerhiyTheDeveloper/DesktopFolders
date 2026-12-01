@@ -59,8 +59,57 @@ public partial class FolderWidget : Window
             if (_iconsReady)
                 return;
             _iconsReady = true;
-            Dispatcher.BeginInvoke(Refresh, System.Windows.Threading.DispatcherPriority.Background);
+            StartupLog.Mark($"widget '{Folder.Name}' first frame on screen");
+            Dispatcher.BeginInvoke(() =>
+            {
+                Refresh();
+                StartupLog.Mark($"widget '{Folder.Name}' icons loaded");
+                IconsLoaded?.Invoke(this, EventArgs.Empty);
+            }, System.Windows.Threading.DispatcherPriority.Background);
         };
+    }
+
+    /// <summary>Raised once, when the widget is on screen with all its app icons.</summary>
+    public event EventHandler? IconsLoaded;
+
+    /// <summary>
+    /// The widget as the launcher shows it at the next logon while the app is still loading:
+    /// position and size in physical screen pixels plus premultiplied BGRA pixels.
+    /// Drawn as an empty tile with the folder name (no app icons, no hover / drop highlight),
+    /// so it is clear the folder is still loading.
+    /// </summary>
+    public (int Left, int Top, int Width, int Height, byte[] Pixels)? RenderSnapshot()
+    {
+        if (_hwnd == IntPtr.Zero || !IsVisible || !Native.GetWindowRect(_hwnd, out var rect))
+            return null;
+
+        int width = rect.Right - rect.Left, height = rect.Bottom - rect.Top;
+        if (width <= 0 || height <= 0)
+            return null;
+
+        var background = Tile.Background;
+        var border = Tile.BorderBrush;
+        Tile.Background = TileBrush;
+        Tile.BorderBrush = BorderNormalBrush;
+        MiniGrid.Visibility = Visibility.Hidden;
+        try
+        {
+            var dpi = VisualTreeHelper.GetDpi(this);
+            var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                width, height, dpi.PixelsPerInchX, dpi.PixelsPerInchY, PixelFormats.Pbgra32);
+            Root.UpdateLayout();
+            bitmap.Render(Root);
+
+            var pixels = new byte[width * height * 4];
+            bitmap.CopyPixels(pixels, width * 4, 0);
+            return (rect.Left, rect.Top, width, height, pixels);
+        }
+        finally
+        {
+            Tile.Background = background;
+            Tile.BorderBrush = border;
+            MiniGrid.Visibility = Visibility.Visible;
+        }
     }
 
     /// <summary>Widget area in screen DIPs — the panel opens from here.</summary>
@@ -181,6 +230,7 @@ public partial class FolderWidget : Window
         }
         else if (msg == TaskbarCreatedMessage && TaskbarCreatedMessage != 0)
         {
+            StartupLog.Mark($"widget '{Folder.Name}': Explorer (re)created the taskbar, re-attaching to desktop");
             // Explorer restarted: re-attach to the new desktop window.
             var progman = DesktopHost.FindProgman();
             if (progman != IntPtr.Zero)

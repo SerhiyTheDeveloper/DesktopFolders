@@ -31,11 +31,11 @@
 
 - Windows 10/11 x64 (розроблено й перевірено на Windows 11)
 - [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-- Для розробки: .NET 10 SDK або Visual Studio 2026
+- Для розробки: .NET 10 SDK або Visual Studio 2026 з компонентом «Розробка класичних застосунків на C++» (потрібен, щоб скомпілювати запускач у машинний код)
 
 ## Запуск
 
-З кореня репозиторію:
+З кореня репозиторію, щоб спробувати основну програму без запускача:
 
 ```powershell
 dotnet run --project DesktopFolders
@@ -44,12 +44,25 @@ dotnet run --project DesktopFolders
 ### Окрема збірка
 
 ```powershell
-dotnet publish DesktopFolders -c Release -o publish
+.\publish.ps1
 ```
 
-Результат буде в `publish\`: запускається `DesktopFolders.exe`, але решта файлів поруч теж потрібні. Release-збірка попередньо скомпільована (ReadyToRun), тож програма стартує приблизно за пів секунди.
+Результат буде в `publish\DesktopFolders\`: запускається `DesktopFolders.exe`, але решта файлів поруч теж потрібні. З `-SelfContained` .NET вбудовується в програму, а `-Output <папка>` збирає в іншу папку.
 
-Скопіюйте вміст `publish\` у постійну папку, наприклад `%LOCALAPPDATA%\Programs\DesktopFolders`.
+Скопіюйте папку на постійне місце, наприклад у `%LOCALAPPDATA%\Programs\DesktopFolders`, або збирайте одразу туди:
+
+```powershell
+.\publish.ps1 -Output "$env:LOCALAPPDATA\Programs\DesktopFolders"
+```
+
+Програма складається з двох частин в одній папці:
+
+| Файл | Що це |
+|---|---|
+| `DesktopFolders.exe` | маленький запускач, скомпільований у машинний код. Стартує миттєво, одразу показує віджети як порожні плитки й запускає основну програму |
+| `DesktopFolders.App.exe` (+ `.dll`) | основна програма (WPF). Коли її віджети з іконками на екрані, плитки запускача зникають, і він завершується |
+
+Одразу після входу в систему завантаження .NET і WPF триває кілька секунд, бо Windows паралельно запускає все інше. Запускачу ні .NET, ні WPF не потрібні, тож віджети з'являються разом з ярликами робочого стола, а через кілька секунд заповнюються іконками.
 
 ### Автозапуск
 
@@ -63,6 +76,7 @@ dotnet publish DesktopFolders -c Release -o publish
 |---|---|
 | Налаштування (папки, програми, позиції) | `%APPDATA%\DesktopFolders\config.json` |
 | Копії ярликів, доданих у папки | `%APPDATA%\DesktopFolders\Shortcuts` |
+| Знімки віджетів (порожні плитки) для запускача | `%APPDATA%\DesktopFolders\snapshots` |
 | Автозапуск (лише якщо ввімкнути) | завдання `DesktopFolders (<ім'я користувача>)` у Планувальнику завдань. Воно запускає програму при вході в систему від вашого імені й без прав адміністратора |
 
 Більше нічого не змінюється:
@@ -85,6 +99,7 @@ dotnet publish DesktopFolders -c Release -o publish
 ## Якщо щось не так
 
 - Помилки записуються в `%APPDATA%\DesktopFolders\error.log`.
+- Хронологія останнього запуску (коли з'явився робочий стіл, коли кожен віджет) — у `%APPDATA%\DesktopFolders\startup.log`. Файл перезаписується при кожному запуску.
 - Для детального журналу задайте змінну середовища `DESKTOPFOLDERS_DEBUG=1` перед запуском. Тоді програма писатиме `%APPDATA%\DesktopFolders\debug.log`.
 
 ## Як це влаштовано
@@ -93,7 +108,10 @@ dotnet publish DesktopFolders -c Release -o publish
 
 | Файл | Що робить |
 |---|---|
+| `DesktopFolders.Launcher/Program.cs` | запускач: стартує програму й показує збережені плитки, доки вона не готова |
 | `App.xaml.cs` | запуск, одна копія програми, операції з папками, збереження, `--uninstall` |
+| `SnapshotStore.cs` | зберігає плитки для запускача й повідомляє йому, коли справжні віджети на екрані |
+| `StartupLog.cs` | `startup.log`, хронологія останнього запуску |
 | `FolderWidget` | віджет на столі: мініатюри, клік, перетягування, прийом файлів, контекстне меню |
 | `FolderPanel` | відкрита папка: виростає з віджета, запускає програми |
 | `Models.cs` | модель даних і збереження `config.json` |

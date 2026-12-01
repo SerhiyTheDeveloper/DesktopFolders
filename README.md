@@ -33,11 +33,11 @@ The app runs in the background, with an icon in the system tray. Only one instan
 
 - Windows 10/11 x64 (developed and tested on Windows 11)
 - [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/10.0)
-- For development: .NET 10 SDK or Visual Studio 2026
+- For development: .NET 10 SDK or Visual Studio 2026, with the "Desktop development with C++" workload (needed to compile the launcher to native code)
 
 ## Running
 
-From the repository root:
+From the repository root, to try the main app without the launcher:
 
 ```powershell
 dotnet run --project DesktopFolders
@@ -46,12 +46,25 @@ dotnet run --project DesktopFolders
 ### Standalone build
 
 ```powershell
-dotnet publish DesktopFolders -c Release -o publish
+.\publish.ps1
 ```
 
-The result is in `publish\`: run `DesktopFolders.exe` (the other files next to it are needed too). Release builds are precompiled with ReadyToRun, so the app starts in about half a second.
+The result is in `publish\DesktopFolders\`: run `DesktopFolders.exe` (the other files next to it are needed too). Add `-SelfContained` to bundle .NET into the app, or `-Output <folder>` to build somewhere else.
 
-Copy the `publish\` contents to a permanent location, for example `%LOCALAPPDATA%\Programs\DesktopFolders`.
+Copy the folder to a permanent location, for example `%LOCALAPPDATA%\Programs\DesktopFolders`, or build straight into it:
+
+```powershell
+.\publish.ps1 -Output "$env:LOCALAPPDATA\Programs\DesktopFolders"
+```
+
+The program has two parts in one folder:
+
+| File | What it is |
+|---|---|
+| `DesktopFolders.exe` | a small launcher compiled to native code. It starts instantly, shows the widgets as empty tiles right away and starts the main app |
+| `DesktopFolders.App.exe` (+ `.dll`) | the main app (WPF). Once its widgets are on screen with their icons, the launcher's tiles disappear and the launcher exits |
+
+Right after logon, loading .NET and WPF takes several seconds while Windows starts everything else. The launcher doesn't need either, so the widgets show up together with the desktop shortcuts and fill in a few seconds later.
 
 ### Start with Windows
 
@@ -65,6 +78,7 @@ Autostart uses a Task Scheduler task with a logon trigger instead of the usual s
 |---|---|
 | Settings (folders, apps, positions) | `%APPDATA%\DesktopFolders\config.json` |
 | Copies of shortcuts added to folders | `%APPDATA%\DesktopFolders\Shortcuts` |
+| Pictures of the widgets (empty tiles) for the launcher | `%APPDATA%\DesktopFolders\snapshots` |
 | Autostart (only if you turn it on) | Task Scheduler task `DesktopFolders (<user name>)`, which runs the app at logon as you, without admin rights |
 
 Nothing else is touched:
@@ -87,6 +101,7 @@ Both turn off autostart and delete `%APPDATA%\DesktopFolders`. After that, just 
 ## Troubleshooting
 
 - Errors are logged to `%APPDATA%\DesktopFolders\error.log`.
+- The timeline of the last start (when the desktop became ready, when each widget appeared) is in `%APPDATA%\DesktopFolders\startup.log`. It is overwritten on every start.
 - For a detailed log, set the environment variable `DESKTOPFOLDERS_DEBUG=1` before starting the app. It writes `%APPDATA%\DesktopFolders\debug.log`.
 
 ## How it works
@@ -95,7 +110,10 @@ The widget is an ordinary transparent window. It is owned by Explorer's desktop 
 
 | File | Role |
 |---|---|
+| `DesktopFolders.Launcher/Program.cs` | the native launcher: starts the app, shows the saved tiles until the app is ready |
 | `App.xaml.cs` | startup, single instance, folder operations, saving, `--uninstall` |
+| `SnapshotStore.cs` | saves the tiles for the launcher and tells it when the real widgets are on screen |
+| `StartupLog.cs` | `startup.log`, the timeline of the last start |
 | `FolderWidget` | the desktop widget: mini icons, click / drag / drop, context menu |
 | `FolderPanel` | the opened folder: grows out of the widget, launches apps |
 | `Models.cs` | data model and `config.json` storage |

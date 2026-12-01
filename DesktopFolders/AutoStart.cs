@@ -20,6 +20,20 @@ public static class AutoStart
     private const string RunValueName = "DesktopFolders";
 
     private static string UserId => WindowsIdentity.GetCurrent().Name;
+
+    /// <summary>
+    /// What autostart runs: the native launcher DesktopFolders.exe next to this app (it shows the
+    /// widgets instantly and starts this app). Falls back to this exe when there is no launcher,
+    /// e.g. when running from Visual Studio.
+    /// </summary>
+    private static string? LaunchPath
+    {
+        get
+        {
+            var launcher = Path.Combine(AppContext.BaseDirectory, "DesktopFolders.exe");
+            return File.Exists(launcher) ? launcher : Environment.ProcessPath;
+        }
+    }
     private static string TaskName => $"DesktopFolders ({Environment.UserName})";
 
     public static bool IsEnabled => TaskExists() || RunKeyExists();
@@ -55,7 +69,7 @@ public static class AutoStart
 
     private static void CreateTask()
     {
-        var exe = Environment.ProcessPath ?? throw new InvalidOperationException("Не вдалося визначити шлях до програми.");
+        var exe = LaunchPath ?? throw new InvalidOperationException("Не вдалося визначити шлях до програми.");
         var user = SecurityElement.Escape(UserId);
 
         var xml = $"""

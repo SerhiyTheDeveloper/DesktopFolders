@@ -5,11 +5,14 @@ namespace DesktopFolders;
 /// <summary>Diagnostics written only when the DESKTOPFOLDERS_DEBUG=1 environment variable is set.</summary>
 internal static class DebugLog
 {
-    private static readonly bool Enabled = Environment.GetEnvironmentVariable("DESKTOPFOLDERS_DEBUG") == "1";
+    private static bool _enabled = Environment.GetEnvironmentVariable("DESKTOPFOLDERS_DEBUG") == "1";
+
+    /// <summary>No more writing, ever (used when the app removes its data folder).</summary>
+    public static void Stop() => _enabled = false;
 
     public static void Write(string message)
     {
-        if (!Enabled)
+        if (!_enabled)
             return;
         try
         {

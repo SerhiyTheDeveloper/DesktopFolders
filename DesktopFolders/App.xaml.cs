@@ -16,8 +16,17 @@ public partial class App : Application
     private FolderPanel? _panel;
     private TrayIcon? _tray;
     private bool _exiting;
+    private int _widgetsLoading;
+    private bool _readySignaled;
+    private bool _uninstalling;
+    private DispatcherTimer? _snapshotTimer;
 
     public static new App Current => (App)Application.Current;
+
+    public App()
+    {
+        StartupLog.Mark("WPF application object created");
+    }
 
     // ---- Startup / shutdown ---------------------------------------------------------------
 
@@ -41,29 +50,38 @@ public partial class App : Application
         }
 
         DispatcherUnhandledException += OnUnhandledException;
-        var sw = Stopwatch.StartNew();
-        DebugLog.Write($"startup: process uptime {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:F0} ms");
+        StartupLog.Enable();
+        StartupLog.AddLauncherInfo(Environment.GetEnvironmentVariable("DESKTOPFOLDERS_LAUNCHER"));
+        StartupLog.Mark("WPF started, running app code");
 
         _config = ConfigStore.Load();
         _config.Folders.RemoveAll(f => f is null);
         if (_config.Folders.Count == 0)
             _config.Folders.Add(new FolderModel { Name = "Папка" });
         ShortcutStore.AdoptExisting(_config);
-        DebugLog.Write($"startup: config {sw.ElapsedMilliseconds} ms");
+        StartupLog.Mark($"config loaded ({_config.Folders.Count} folders)");
 
         WhenDesktopReady(() =>
         {
-            DebugLog.Write($"startup: desktop ready {sw.ElapsedMilliseconds} ms");
+            StartupLog.Mark($"desktop ready; {StartupLog.ExplorerStartInfo()}");
+
+            // The launcher's pictures stay until every widget is on screen with its icons
+            // (or 15 s at most, so a stuck widget can't leave them behind).
+            _widgetsLoading = _config.Folders.Count;
+            var safety = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
+            safety.Tick += (_, _) => { safety.Stop(); SignalReadyOnce(); };
+            safety.Start();
+
             foreach (var folder in _config.Folders.ToList())
             {
                 ShowWidget(folder);
-                DebugLog.Write($"startup: widget '{folder.Name}' {sw.ElapsedMilliseconds} ms");
+                StartupLog.Mark($"widget '{folder.Name}' shown");
             }
 
             SaveConfig();
 
             _tray = new TrayIcon();
-            DebugLog.Write($"startup: tray {sw.ElapsedMilliseconds} ms");
+            StartupLog.Mark("tray icon created");
             SystemEvents.DisplaySettingsChanged += OnDisplaySettingsChanged;
 
             // Autostart enabled by an older version (Run key) → move it to Task Scheduler. Not on the hot path.
@@ -83,10 +101,17 @@ public partial class App : Application
             return;
         }
 
+        StartupLog.Mark($"waiting for desktop (desktop window: {DesktopHost.FindProgman() != IntPtr.Zero})");
+        bool sawProgman = DesktopHost.FindProgman() != IntPtr.Zero;
         var started = DateTime.Now;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
         timer.Tick += (_, _) =>
         {
+            if (!sawProgman && DesktopHost.FindProgman() != IntPtr.Zero)
+            {
+                sawProgman = true;
+                StartupLog.Mark("desktop window appeared, waiting for its icon list");
+            }
             if (!DesktopHost.IsDesktopReady && DateTime.Now - started < TimeSpan.FromMinutes(2))
                 return;
             timer.Stop();
@@ -121,6 +146,9 @@ public partial class App : Application
 
     private void OnUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        e.Handled = true;
+        if (_uninstalling)
+            return;
         try
         {
             Directory.CreateDirectory(ConfigStore.DataDir);
@@ -149,9 +177,69 @@ public partial class App : Application
         widget.Left = folder.Left;
         widget.Top = folder.Top;
         widget.Closed += (_, _) => OnWidgetClosed(folder, widget);
+        widget.IconsLoaded += (_, _) => OnWidgetIconsLoaded();
 
         _widgets[folder.Id] = widget;
         widget.Show();
+    }
+
+    private void OnWidgetIconsLoaded()
+    {
+        if (!_readySignaled && --_widgetsLoading <= 0)
+        {
+            // Give the compositor a moment to put the final frame on screen before the
+            // launcher removes its pictures, so the swap is invisible.
+            var delay = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(150) };
+            delay.Tick += (_, _) => { delay.Stop(); SignalReadyOnce(); };
+            delay.Start();
+        }
+        else
+        {
+            ScheduleSnapshots(); // A widget added or recreated later.
+        }
+    }
+
+    private void SignalReadyOnce()
+    {
+        if (_readySignaled)
+            return;
+        _readySignaled = true;
+        SaveSnapshotsNow();
+        SnapshotStore.SignalReady();
+        StartupLog.Mark("all widgets ready, launcher pictures removed");
+    }
+
+    /// <summary>Refreshes the launcher's pictures a moment after something visible changed.</summary>
+    private void ScheduleSnapshots()
+    {
+        if (_uninstalling)
+            return;
+        if (_snapshotTimer is null)
+        {
+            _snapshotTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) };
+            _snapshotTimer.Tick += (_, _) => { _snapshotTimer.Stop(); SaveSnapshotsNow(); };
+        }
+        _snapshotTimer.Stop();
+        _snapshotTimer.Start();
+    }
+
+    private void SaveSnapshotsNow()
+    {
+        if (_uninstalling)
+            return;
+        try
+        {
+            SnapshotStore.Save(_widgets.Values.ToList());
+        }
+        catch (Exception ex)
+        {
+            try
+            {
+                File.AppendAllText(Path.Combine(ConfigStore.DataDir, "error.log"),
+                    $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] snapshots: {ex}\n\n");
+            }
+            catch { }
+        }
     }
 
     private void OnWidgetClosed(FolderModel folder, FolderWidget widget)
@@ -164,6 +252,7 @@ public partial class App : Application
 
         // The window was destroyed from outside — typically Explorer restarted and took its
         // owned windows with it. Bring the widget back once the desktop exists again.
+        StartupLog.Mark($"widget '{folder.Name}' was closed from outside, will recreate");
         var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         timer.Tick += (_, _) =>
         {
@@ -177,6 +266,7 @@ public partial class App : Application
 
             timer.Stop();
             ShowWidget(folder);
+            StartupLog.Mark($"widget '{folder.Name}' recreated");
         };
         timer.Start();
     }
@@ -187,6 +277,7 @@ public partial class App : Application
         {
             foreach (var widget in _widgets.Values)
                 widget.UpdateSize();
+            ScheduleSnapshots();
         }, DispatcherPriority.Background);
     }
 
@@ -263,6 +354,7 @@ public partial class App : Application
         _config.Folders.Remove(folder);
         foreach (var app in folder.Apps)
             ShortcutStore.Release(app);
+        ScheduleSnapshots();
         if (_panel?.Folder == folder)
             _panel.CloseImmediately();
         if (_widgets.Remove(folder.Id, out var widget))
@@ -286,6 +378,8 @@ public partial class App : Application
     /// <summary>Adds files/shortcuts/folders, respecting the 9-app limit. Returns how many were added.</summary>
     public int AddApps(FolderModel folder, IEnumerable<string> paths)
     {
+        if (_uninstalling)
+            return 0; // Would copy shortcuts into the folder being deleted.
         int added = 0;
         bool hitLimit = false;
 
@@ -360,6 +454,7 @@ public partial class App : Application
         folder.Left = left;
         folder.Top = top;
         SaveConfig();
+        ScheduleSnapshots();
     }
 
     public static bool Launch(AppEntry app)
@@ -403,6 +498,7 @@ public partial class App : Application
             widget.Refresh();
         if (_panel?.Folder == folder)
             _panel.Refresh();
+        ScheduleSnapshots();
     }
 
     private string UniqueName(string baseName)
@@ -415,6 +511,8 @@ public partial class App : Application
 
     private void SaveConfig()
     {
+        if (_uninstalling)
+            return;
         try
         {
             ConfigStore.Save(_config);
@@ -450,7 +548,14 @@ public partial class App : Application
         if (answer != MessageBoxResult.Yes)
             return;
 
+        // From here on nothing may write to disk again — no settings, tiles or logs —
+        // or a timer firing during the "done" message could recreate what we delete.
+        _uninstalling = true;
         _exiting = true;
+        _snapshotTimer?.Stop();
+        StartupLog.Stop();
+        DebugLog.Stop();
+
         try { AutoStart.Set(false); } catch { }
         try
         {
