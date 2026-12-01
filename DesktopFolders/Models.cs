@@ -50,7 +50,7 @@ public sealed class FolderModel
     public const int MaxApps = 9;
 
     public string Id { get; set; } = Guid.NewGuid().ToString("N");
-    public string Name { get; set; } = "Папка";
+    public string Name { get; set; } = "Folder";
 
     /// <summary>Widget position in device-independent pixels (virtual screen coordinates).</summary>
     public double Left { get; set; } = double.NaN;
@@ -91,6 +91,9 @@ public sealed class Config
 
     /// <summary>Widgets snap to the desktop icon grid when dropped (on by default).</summary>
     public bool SnapToGrid { get; set; } = true;
+
+    /// <summary>Interface language: "en" (default) or "uk".</summary>
+    public string Language { get; set; } = Loc.English;
 }
 
 /// <summary>

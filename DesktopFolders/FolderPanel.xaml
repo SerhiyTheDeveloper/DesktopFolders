@@ -13,30 +13,21 @@
         UseLayoutRounding="True"
         FontFamily="{StaticResource UiFont}">
     <Window.Resources>
-        <Style x:Key="AppButton" TargetType="Button">
-            <Setter Property="Width" Value="96" />
-            <Setter Property="Height" Value="100" />
-            <Setter Property="Margin" Value="2" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        <!-- Inline rename of an app: a small box in place of its label. -->
+        <Style x:Key="AppNameBox" TargetType="TextBox">
             <Setter Property="Foreground" Value="White" />
+            <Setter Property="CaretBrush" Value="White" />
+            <Setter Property="SelectionBrush" Value="#6060A5FA" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="MaxLength" Value="40" />
+            <Setter Property="TextAlignment" Value="Center" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
             <Setter Property="Template">
                 <Setter.Value>
-                    <ControlTemplate TargetType="Button">
-                        <Border x:Name="Bd" Background="Transparent" CornerRadius="16" Padding="4,8,4,4">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Top" />
+                    <ControlTemplate TargetType="TextBox">
+                        <Border Background="#33FFFFFF" BorderBrush="#8060A5FA" BorderThickness="1" CornerRadius="6" Padding="2,1">
+                            <ScrollViewer x:Name="PART_ContentHost" />
                         </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#1CFFFFFF" />
-                            </Trigger>
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="#33FFFFFF" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
@@ -91,8 +82,7 @@
             <StackPanel>
                 <TextBox x:Name="TitleBox"
                          Style="{StaticResource TitleBox}"
-                         Margin="2,0,2,10"
-                         ToolTip="Натисніть, щоб перейменувати" />
+                         Margin="2,0,2,10" />
                 <UniformGrid x:Name="AppsGrid" Rows="3" Columns="3" />
             </StackPanel>
         </Border>

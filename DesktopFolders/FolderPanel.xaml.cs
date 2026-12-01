@@ -20,12 +20,21 @@ public partial class FolderPanel : Window
     private static readonly Duration OpenDuration = TimeSpan.FromMilliseconds(220);
     private static readonly Duration CloseDuration = TimeSpan.FromMilliseconds(140);
 
+    private const double DragThreshold = 6;
+
+    /// <summary>Marks drags that start in an opened folder (carries the app's index).</summary>
+    public const string InternalDragFormat = "DesktopFolders.AppIndex";
+
     private readonly Rect _from;
     private readonly Rect _workArea;
     private readonly bool _renameOnOpen;
     private bool _closing;
     private bool _closed;
     private int _modalDepth;
+    private Point? _pressPoint;
+    private TextBox? _renameBox;
+    private bool _droppedInside;
+    private Border? _dropTarget;
 
     public FolderModel Folder { get; }
 
@@ -50,31 +59,60 @@ public partial class FolderPanel : Window
     {
         if (!TitleBox.IsKeyboardFocused)
             TitleBox.Text = Folder.Name;
+        TitleBox.ToolTip = Loc.RenameTitleTip;
         BuildGrid();
     }
 
     // ---- Content -------------------------------------------------------------------------------
 
+    private static readonly Brush HoverBrush = Frozen(Color.FromArgb(0x1C, 0xFF, 0xFF, 0xFF));
+    private static readonly Brush PressedBrush = Frozen(Color.FromArgb(0x33, 0xFF, 0xFF, 0xFF));
+    private static readonly Brush DropTargetBrush = Frozen(Color.FromArgb(0x40, 0x60, 0xA5, 0xFA));
+
     private void BuildGrid()
     {
+        TitleBox.ToolTip = Loc.RenameTitleTip;
         AppsGrid.Children.Clear();
-        var buttonStyle = (Style)FindResource("AppButton");
 
-        foreach (var app in Folder.Apps)
+        for (int i = 0; i < Folder.Apps.Count; i++)
         {
-            var button = new Button
+            var app = Folder.Apps[i];
+            int index = i;
+            var item = MakeItem(AppVisuals.CreateIcon(app, IconSize), app.Name, out var label);
+            item.Tag = index;
+            item.ToolTip = $"{app.Name}\n{Loc.DragOutTip}";
+            item.ContextMenu = AppMenu(app, item, label);
+
+            item.MouseLeftButtonDown += (_, e) =>
             {
-                Style = buttonStyle,
-                Content = ItemContent(AppVisuals.CreateIcon(app, IconSize), app.Name),
-                ToolTip = app.Name,
-                ContextMenu = AppMenu(app),
+                if (_renameBox is not null)
+                    return;
+                _pressPoint = e.GetPosition(this);
+                item.Background = PressedBrush;
+                item.CaptureMouse();
+                e.Handled = true;
             };
-            button.Click += (_, _) =>
+            item.MouseMove += (_, e) =>
             {
-                if (App.Launch(app))
+                if (_pressPoint is not Point start || !item.IsMouseCaptured || e.LeftButton != MouseButtonState.Pressed)
+                    return;
+                var now = e.GetPosition(this);
+                if (Math.Abs(now.X - start.X) < DragThreshold && Math.Abs(now.Y - start.Y) < DragThreshold)
+                    return;
+                _pressPoint = null;
+                item.ReleaseMouseCapture();
+                StartDrag(app, index, item);
+            };
+            item.MouseLeftButtonUp += (_, e) =>
+            {
+                bool click = _pressPoint is not null && item.IsMouseCaptured;
+                _pressPoint = null;
+                item.ReleaseMouseCapture();
+                item.Background = item.IsMouseOver ? HoverBrush : Brushes.Transparent;
+                if (click && item.IsMouseOver && App.Launch(app))
                     AnimateClose();
             };
-            AppsGrid.Children.Add(button);
+            AppsGrid.Children.Add(item);
         }
 
         if (!Folder.IsFull)
@@ -99,44 +137,60 @@ public partial class FolderPanel : Window
                 Margin = new Thickness(0, -4, 0, 0),
             });
 
-            var add = new Button
-            {
-                Style = buttonStyle,
-                Content = ItemContent(plus, "Додати"),
-                ToolTip = "Додати програму (або перетягніть її сюди)",
-            };
-            add.Click += (_, _) => Modal(() => App.Current.AddApps(Folder, App.PickApps()));
+            var add = MakeItem(plus, Loc.Add, out _);
+            add.ToolTip = Loc.AddTip;
+            add.MouseLeftButtonUp += (_, _) => Modal(() => App.Current.AddApps(Folder, App.PickApps()));
             AppsGrid.Children.Add(add);
         }
     }
 
-    private static FrameworkElement ItemContent(FrameworkElement icon, string label)
+    /// <summary>One cell of the 3×3 grid: icon + label, with hover highlight.</summary>
+    private static Border MakeItem(FrameworkElement icon, string text, out TextBlock label)
     {
         icon.HorizontalAlignment = HorizontalAlignment.Center;
-        var panel = new StackPanel();
-        panel.Children.Add(icon);
-        panel.Children.Add(new TextBlock
+        label = new TextBlock
         {
-            Text = label,
+            Text = text,
             FontSize = 12,
             Foreground = Brushes.White,
             TextAlignment = TextAlignment.Center,
             TextTrimming = TextTrimming.CharacterEllipsis,
             Width = 84,
             Margin = new Thickness(0, 7, 0, 0),
-        });
-        return panel;
+        };
+        var content = new StackPanel();
+        content.Children.Add(icon);
+        content.Children.Add(label);
+
+        var item = new Border
+        {
+            Width = 96,
+            Height = 100,
+            Margin = new Thickness(2),
+            Padding = new Thickness(4, 8, 4, 4),
+            CornerRadius = new CornerRadius(16),
+            Background = Brushes.Transparent, // Transparent (not null) so the whole cell takes clicks.
+            Cursor = Cursors.Hand,
+            Child = content,
+        };
+        item.MouseEnter += (_, _) => { if (!item.IsMouseCaptured) item.Background = HoverBrush; };
+        item.MouseLeave += (_, _) => { if (!item.IsMouseCaptured) item.Background = Brushes.Transparent; };
+        return item;
     }
 
-    private ContextMenu AppMenu(AppEntry app)
+    private ContextMenu AppMenu(AppEntry app, Border item, TextBlock label)
     {
         var menu = new ContextMenu();
 
-        var open = new MenuItem { Header = "Відкрити" };
+        var open = new MenuItem { Header = Loc.Open };
         open.Click += (_, _) => { if (App.Launch(app)) AnimateClose(); };
         menu.Items.Add(open);
 
-        var reveal = new MenuItem { Header = "Показати у Провіднику", IsEnabled = File.Exists(app.Path) || Directory.Exists(app.Path) };
+        var rename = new MenuItem { Header = Loc.RenameApp };
+        rename.Click += (_, _) => StartRename(app, item, label);
+        menu.Items.Add(rename);
+
+        var reveal = new MenuItem { Header = Loc.ShowInExplorer, IsEnabled = File.Exists(app.Path) || Directory.Exists(app.Path) };
         reveal.Click += (_, _) =>
         {
             Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{app.Path}\"") { UseShellExecute = true });
@@ -146,11 +200,55 @@ public partial class FolderPanel : Window
 
         menu.Items.Add(new Separator());
 
-        var remove = new MenuItem { Header = "Прибрати з папки" };
+        var remove = new MenuItem { Header = Loc.RemoveFromFolder };
         remove.Click += (_, _) => App.Current.RemoveApp(Folder, app);
         menu.Items.Add(remove);
 
         return menu;
+    }
+
+    // ---- Rename an app -----------------------------------------------------------------------------
+
+    /// <summary>The label turns into a text box: Enter or clicking elsewhere saves, Esc cancels.</summary>
+    private void StartRename(AppEntry app, Border item, TextBlock label)
+    {
+        if (_renameBox is not null || item.Child is not StackPanel content)
+            return;
+
+        var box = new TextBox
+        {
+            Style = (Style)FindResource("AppNameBox"),
+            Text = app.Name,
+            Width = 88,
+            Margin = new Thickness(0, 5, 0, 0),
+        };
+        int at = content.Children.IndexOf(label);
+        content.Children.RemoveAt(at);
+        content.Children.Insert(at, box);
+        _renameBox = box;
+
+        bool done = false;
+        void Finish(bool save)
+        {
+            if (done)
+                return;
+            done = true;
+            _renameBox = null;
+            if (save && !string.IsNullOrWhiteSpace(box.Text) && box.Text.Trim() != app.Name)
+                App.Current.RenameApp(Folder, app, box.Text); // Rebuilds the grid.
+            else
+                BuildGrid();
+        }
+
+        box.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter) { Finish(save: true); e.Handled = true; }
+            else if (e.Key == Key.Escape) { Finish(save: false); e.Handled = true; }
+        };
+        box.LostKeyboardFocus += (_, _) => Finish(save: true);
+
+        box.Focus();
+        box.SelectAll();
     }
 
     // ---- Placement & animation -------------------------------------------------------------------
@@ -255,7 +353,8 @@ public partial class FolderPanel : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key == Key.Escape && !TitleBox.IsKeyboardFocused)
+        // Esc in the title or in an app name cancels the edit there instead of closing the folder.
+        if (e.Key == Key.Escape && Keyboard.FocusedElement is not TextBox)
         {
             AnimateClose();
             e.Handled = true;
@@ -289,23 +388,126 @@ public partial class FolderPanel : Window
             App.Current.RenameFolder(Folder, text);
     }
 
-    // ---- Drag & drop ---------------------------------------------------------------------------------
+    // ---- Dragging an app: reorder inside, or move it out of the folder ----------------------------------
+
+    /// <summary>
+    /// One drag does both. Dropped on another app in this folder: the order changes.
+    /// Dropped outside (the desktop, an Explorer window): a shortcut with the app's name lands there
+    /// and the app leaves the folder, like moving it out of a folder on a phone.
+    /// </summary>
+    private void StartDrag(AppEntry app, int index, Border item)
+    {
+        var shortcut = DesktopShortcuts.PrepareDragOut(app);
+        var data = new DataObject();
+        data.SetData(InternalDragFormat, index.ToString());
+        if (shortcut is not null)
+            data.SetData(DataFormats.FileDrop, new[] { shortcut });
+
+        item.Opacity = 0.4;
+        item.Background = Brushes.Transparent;
+        _droppedInside = false;
+
+        var result = DragDropEffects.None;
+        _modalDepth++; // The folder must not close mid-drag when the focus wanders off.
+        try
+        {
+            // Move only: a target that would just copy the file (a browser, a chat) is refused,
+            // so the app never leaves the folder by accident.
+            result = DragDrop.DoDragDrop(item, data, DragDropEffects.Move);
+        }
+        finally
+        {
+            _modalDepth--;
+            item.Opacity = 1;
+            SetDropTarget(null);
+        }
+
+        // Moved out: the shortcut really left our temp folder (the target took it). Explorer moves
+        // files itself and may then report "none", so the file is the proof, not the result code.
+        bool movedOut = !_droppedInside && shortcut is not null && !File.Exists(shortcut);
+        DebugLog.Write($"drag of '{app.Name}' ended: result={result}, inside={_droppedInside}, movedOut={movedOut}");
+        DesktopShortcuts.CleanupDragOut(shortcut);
+
+        if (movedOut)
+            App.Current.RemoveApp(Folder, app);
+        if (!_closing)
+            Activate();
+    }
 
     protected override void OnDragOver(DragEventArgs e)
     {
         base.OnDragOver(e);
-        e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !Folder.IsFull
-            ? DragDropEffects.Link
-            : DragDropEffects.None;
+        if (e.Data.GetDataPresent(InternalDragFormat))
+        {
+            SetDropTarget(AppItemAt(e));
+            e.Effects = DragDropEffects.Move;
+        }
+        else
+        {
+            e.Effects = e.Data.GetDataPresent(DataFormats.FileDrop) && !Folder.IsFull
+                ? DragDropEffects.Link
+                : DragDropEffects.None;
+        }
         e.Handled = true;
+    }
+
+    protected override void OnDragLeave(DragEventArgs e)
+    {
+        base.OnDragLeave(e);
+        SetDropTarget(null);
     }
 
     protected override void OnDrop(DragEventArgs e)
     {
         base.OnDrop(e);
+        SetDropTarget(null);
+
+        if (e.Data.GetData(InternalDragFormat) is string fromText && int.TryParse(fromText, out int from))
+        {
+            // Reorder: onto another app, or anywhere else in the folder → to the end.
+            _droppedInside = true;
+            int to = AppItemAt(e)?.Tag is int index ? index : Folder.Apps.Count - 1;
+            e.Effects = DragDropEffects.Move;
+            e.Handled = true;
+            Dispatcher.BeginInvoke(() => App.Current.MoveApp(Folder, from, to));
+            return;
+        }
+
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-            Modal(() => App.Current.AddApps(Folder, files));
+            Modal(() => App.Current.AddApps(Folder, files, moveFromDesktop: true));
         e.Handled = true;
+    }
+
+    /// <summary>The app cell under the mouse during a drag (the "+" cell doesn't count).</summary>
+    private Border? AppItemAt(DragEventArgs e)
+    {
+        foreach (var child in AppsGrid.Children.OfType<Border>())
+        {
+            if (child.Tag is not int)
+                continue;
+            var p = e.GetPosition(child);
+            if (p.X >= 0 && p.Y >= 0 && p.X <= child.ActualWidth && p.Y <= child.ActualHeight)
+                return child;
+        }
+        return null;
+    }
+
+    private void SetDropTarget(Border? target)
+    {
+        if (ReferenceEquals(_dropTarget, target))
+            return;
+        if (_dropTarget is not null)
+            _dropTarget.Background = Brushes.Transparent;
+        _dropTarget = target;
+        if (_dropTarget is not null)
+            _dropTarget.Background = DropTargetBrush;
+    }
+
+    private static Brush Frozen(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
     }
 
     /// <summary>Runs something that may show a dialog without the card closing on deactivation.</summary>

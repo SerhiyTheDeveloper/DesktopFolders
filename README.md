@@ -14,20 +14,24 @@ Phone-style app folders for the Windows desktop.
 | Action | How |
 |---|---|
 | Open a folder | click the widget |
-| Add an app | drag an `.exe`, a shortcut or a folder onto the widget, **or** click "+" in the open folder |
-| Remove an app | right-click the app in the open folder → "Прибрати з папки" (Remove from folder) |
+| Add an app | drag a shortcut, an `.exe` or a folder onto the widget or into the open folder, **or** click "+" in the open folder |
+| Reorder apps | in the open folder, drag an app onto another one |
+| Move an app back to the desktop | drag it out of the open folder and drop it on the desktop (or into any folder in File Explorer) |
+| Rename an app | right-click it in the open folder → "Rename" (Enter saves, Esc cancels) |
+| Remove an app | right-click it in the open folder → "Remove from folder" |
 | Rename a folder | click its title in the open folder (Enter saves, Esc cancels) |
-| Move a widget | press and drag it. When you release it, it snaps to the desktop icon grid, like shortcuts do. To move it freely, untick "Вирівнювати за сіткою" (Align to grid) in the widget's right-click menu |
-| Lock a widget | right-click the widget → "Закріпити" (Lock) → "На місці" (in place: can't be dragged), "По горизонталі" (horizontal position fixed: moves only up and down) or "По вертикалі" (vertical position fixed: moves only left and right). Pick the checked mode again to unlock |
-| New folder | right-click a widget or the tray icon → "Нова папка" (New folder) |
-| Delete a folder | right-click the widget → "Видалити папку" (Delete folder). The apps themselves are not deleted |
+| Move a widget | press and drag it. When you release it, it snaps to the desktop icon grid, like shortcuts do. To move it freely, untick "Align to grid" in the widget's right-click menu |
+| Lock a widget | right-click the widget → "Lock" → "In place" (can't be dragged), "Horizontal position" (moves only up and down) or "Vertical position" (moves only left and right). Pick the checked mode again to unlock |
+| New folder | right-click a widget or the tray icon → "New folder" |
+| Delete a folder | right-click the widget → "Delete folder". The apps themselves are not deleted |
+| Change the language | right-click a widget or the tray icon → "Language" → English / Українська |
 | Close the folder | click outside it or press Esc |
 
-When you add a shortcut, the folder keeps its own copy of it. You can delete the original from the desktop afterwards, just like moving an app into a folder on a phone.
+**Moving apps in and out, like on a phone.** A desktop shortcut you drag into a folder leaves the desktop: the folder keeps its own copy and the original goes to the Recycle Bin, so it can be restored. Shortcuts shared by all users of the PC can only be removed by an administrator; those stay on the desktop and you are told so. An app you drag out of a folder becomes a shortcut with the app's name where you drop it, and leaves the folder.
 
 The app runs in the background, with an icon in the system tray. Only one instance runs at a time: starting it again does nothing. While idle it uses no CPU and about 130–150 MB of RAM.
 
-> The user interface is currently in Ukrainian.
+> The interface is in English by default; Ukrainian is available in the "Language" menu.
 
 ## Requirements
 
@@ -68,7 +72,7 @@ Right after logon, loading .NET and WPF takes several seconds while Windows star
 
 ### Start with Windows
 
-Right-click a widget → "Запускати разом з Windows" (Start with Windows). Autostart remembers the path of the running `.exe`, so turn it on only after the app is in its permanent location.
+Right-click a widget → "Start with Windows". Autostart remembers the path of the running `.exe`, so turn it on only after the app is in its permanent location.
 
 Autostart uses a Task Scheduler task with a logon trigger instead of the usual startup list. Windows launches startup-list apps with a delay, one by one, so the widgets would appear 15–20 seconds after the desktop. A scheduler task starts right at logon. If the app starts before Explorer has drawn the desktop, it waits for the desktop.
 
@@ -90,7 +94,7 @@ Nothing else is touched:
 ## Uninstalling
 
 Either:
-- tray icon → "Прибрати все з ПК і вийти…" (Remove everything and exit);
+- tray icon → "Remove everything and exit…";
 - or exit the app and run:
   ```powershell
   DesktopFolders.exe --uninstall
@@ -118,6 +122,8 @@ The widget is an ordinary transparent window. It is owned by Explorer's desktop 
 | `FolderPanel` | the opened folder: grows out of the widget, launches apps |
 | `Models.cs` | data model and `config.json` storage |
 | `ShortcutStore.cs` | the folder's own copies of shortcuts |
+| `DesktopShortcuts.cs` | moving shortcuts between the desktop and folders (Recycle Bin, shortcuts for dragging out) |
+| `Loc.cs` | all interface texts in English and Ukrainian |
 | `IconLoader.cs` | large app icons through the Windows Shell (`IShellItemImageFactory`) |
 | `AppVisuals.cs` | shared app icon look, with a letter tile when there is no icon |
 | `DesktopHost.cs` | finds the desktop window and the icon cell size |

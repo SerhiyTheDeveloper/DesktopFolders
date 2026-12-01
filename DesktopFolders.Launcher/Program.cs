@@ -32,7 +32,10 @@ internal static unsafe class Program
         string appPath = Path.Combine(AppContext.BaseDirectory, AppExeName);
         if (!File.Exists(appPath))
         {
-            MessageBox(0, $"Не знайдено {AppExeName} поруч з DesktopFolders.exe.\n\nПеревстановіть програму.", "DesktopFolders", 0x10);
+            MessageBox(0, Ukrainian()
+                ? $"Не знайдено {AppExeName} поруч з DesktopFolders.exe.\n\nПеревстановіть програму."
+                : $"{AppExeName} was not found next to DesktopFolders.exe.\n\nPlease reinstall the program.",
+                "DesktopFolders", 0x10);
             return 1;
         }
 
@@ -108,8 +111,38 @@ internal static unsafe class Program
         }
         catch (Exception ex)
         {
-            MessageBox(0, $"Не вдалося запустити {AppExeName}.\n\n{ex.Message}", "DesktopFolders", 0x10);
+            MessageBox(0, Ukrainian()
+                ? $"Не вдалося запустити {AppExeName}.\n\n{ex.Message}"
+                : $"Couldn't start {AppExeName}.\n\n{ex.Message}",
+                "DesktopFolders", 0x10);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// The app's language setting ("Language": "uk" in config.json). Read as plain text:
+    /// the launcher stays tiny and only needs to know this for its two error messages.
+    /// </summary>
+    private static bool Ukrainian()
+    {
+        try
+        {
+            string config = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "DesktopFolders", "config.json");
+            if (!File.Exists(config))
+                return false;
+            // Plain text search instead of a JSON or Regex library, which would make the launcher bigger.
+            string text = File.ReadAllText(config);
+            int key = text.IndexOf("\"Language\"", StringComparison.Ordinal);
+            if (key < 0)
+                return false;
+            int colon = text.IndexOf(':', key);
+            int quote = colon < 0 ? -1 : text.IndexOf('"', colon);
+            return quote >= 0 && string.CompareOrdinal(text, quote, "\"uk\"", 0, 4) == 0;
+        }
+        catch
+        {
+            return false;
         }
     }
 

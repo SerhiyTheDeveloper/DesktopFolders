@@ -167,9 +167,7 @@ public partial class FolderWidget : Window
     public void Refresh()
     {
         Label.Text = Folder.Name;
-        ToolTip = Folder.Apps.Count == 0
-            ? $"{Folder.Name}\nПеретягніть сюди програми або ярлики"
-            : null;
+        ToolTip = Folder.Apps.Count == 0 ? Loc.EmptyFolderTip(Folder.Name) : null;
 
         MiniGrid.Children.Clear();
         if (_tileSize <= 0)
@@ -363,14 +361,20 @@ public partial class FolderWidget : Window
     {
         base.OnDrop(e);
         Tile.BorderBrush = BorderNormalBrush;
-        if (e.Data.GetData(DataFormats.FileDrop) is string[] files)
-            App.Current.AddApps(Folder, files);
+        // An app dragged out of an opened folder is not "new files" for this one.
+        if (!e.Data.GetDataPresent(FolderPanel.InternalDragFormat)
+            && e.Data.GetData(DataFormats.FileDrop) is string[] files)
+        {
+            App.Current.AddApps(Folder, files, moveFromDesktop: true);
+        }
         e.Handled = true;
     }
 
     private void UpdateDropState(DragEventArgs e)
     {
-        bool ok = e.Data.GetDataPresent(DataFormats.FileDrop) && !Folder.IsFull;
+        bool ok = e.Data.GetDataPresent(DataFormats.FileDrop)
+                  && !e.Data.GetDataPresent(FolderPanel.InternalDragFormat)
+                  && !Folder.IsFull;
         e.Effects = ok ? DragDropEffects.Link : DragDropEffects.None;
         Tile.BorderBrush = ok ? BorderDropBrush : BorderNormalBrush;
         e.Handled = true;
@@ -391,38 +395,47 @@ public partial class FolderWidget : Window
     {
         var menu = new ContextMenu();
 
-        menu.Items.Add(Item("Відкрити", () => App.Current.OpenPanel(Folder)));
-        menu.Items.Add(Item("Додати програму…", () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
-        menu.Items.Add(Item("Перейменувати…", () => App.Current.OpenPanel(Folder, rename: true)));
+        menu.Items.Add(Item(Loc.Open, () => App.Current.OpenPanel(Folder)));
+        menu.Items.Add(Item(Loc.AddApp, () => App.Current.AddApps(Folder, App.PickApps()), enabled: !Folder.IsFull));
+        menu.Items.Add(Item(Loc.RenameFolderMenu, () => App.Current.OpenPanel(Folder, rename: true)));
 
         menu.Items.Add(BuildLockMenu());
 
-        var snap = Item("Вирівнювати за сіткою", () => App.Current.SetSnapToGrid(!App.Current.SnapToGrid));
+        var snap = Item(Loc.AlignToGrid, () => App.Current.SetSnapToGrid(!App.Current.SnapToGrid));
         snap.IsChecked = App.Current.SnapToGrid;
         menu.Items.Add(snap);
 
-        menu.Items.Add(Item("Видалити папку", () => App.Current.DeleteFolder(Folder)));
+        menu.Items.Add(Item(Loc.DeleteFolder, () => App.Current.DeleteFolder(Folder)));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Нова папка", () => App.Current.CreateFolder()));
+        menu.Items.Add(Item(Loc.NewFolder, () => App.Current.CreateFolder()));
 
-        var autoStart = Item("Запускати разом з Windows", TrayIcon.ToggleAutoStart);
+        var autoStart = Item(Loc.StartWithWindows, TrayIcon.ToggleAutoStart);
         autoStart.IsCheckable = false;
         autoStart.IsChecked = AutoStart.IsEnabled;
         menu.Items.Add(autoStart);
 
+        var language = new MenuItem { Header = Loc.LanguageMenu };
+        foreach (var (code, name) in TrayIcon.Languages)
+        {
+            var item = Item(name, () => App.Current.SetLanguage(code));
+            item.IsChecked = App.Current.Language == code;
+            language.Items.Add(item);
+        }
+        menu.Items.Add(language);
+
         menu.Items.Add(new Separator());
-        menu.Items.Add(Item("Вийти з DesktopFolders", () => App.Current.ExitApp()));
+        menu.Items.Add(Item(Loc.Exit, () => App.Current.ExitApp()));
         return menu;
     }
 
     /// <summary>
-    /// "Закріпити" submenu. The three modes work like radio buttons: picking the active one again unlocks.
+    /// "Lock" submenu. The three modes work like radio buttons: picking the active one again unlocks.
     /// The hint on the right shows which way the widget can still be dragged.
     /// </summary>
     private MenuItem BuildLockMenu()
     {
         bool h = Folder.LockHorizontal, v = Folder.LockVertical;
-        var lockMenu = new MenuItem { Header = "Закріпити", IsChecked = h || v };
+        var lockMenu = new MenuItem { Header = Loc.Lock, IsChecked = h || v };
 
         void AddMode(string header, string hint, bool lockH, bool lockV)
         {
@@ -439,9 +452,9 @@ public partial class FolderWidget : Window
             lockMenu.Items.Add(item);
         }
 
-        AddMode("На місці", "не рухається", lockH: true, lockV: true);
-        AddMode("По горизонталі", "рух лише ↕", lockH: true, lockV: false);
-        AddMode("По вертикалі", "рух лише ↔", lockH: false, lockV: true);
+        AddMode(Loc.LockInPlace, Loc.LockInPlaceHint, lockH: true, lockV: true);
+        AddMode(Loc.LockHorizontal, Loc.LockHorizontalHint, lockH: true, lockV: false);
+        AddMode(Loc.LockVertical, Loc.LockVerticalHint, lockH: false, lockV: true);
         return lockMenu;
     }
 

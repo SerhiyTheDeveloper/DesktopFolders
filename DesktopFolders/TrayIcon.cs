@@ -9,31 +9,57 @@ public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _icon;
     private readonly Icon _image;
-    private readonly ToolStripMenuItem _autoStartItem;
 
     public TrayIcon()
     {
         _image = DrawIcon();
 
-        _autoStartItem = new ToolStripMenuItem("Запускати разом з Windows");
-        _autoStartItem.Click += (_, _) => ToggleAutoStart();
-
+        // Filled every time it opens, so it is always in the current language.
         var menu = new ContextMenuStrip();
-        menu.Items.Add("Нова папка", null, (_, _) => App.Current.CreateFolder());
-        menu.Items.Add(_autoStartItem);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Прибрати все з ПК і вийти…", null, (_, _) => App.Current.UninstallAndExit());
-        menu.Items.Add("Вийти", null, (_, _) => App.Current.ExitApp());
-        menu.Opening += (_, _) => _autoStartItem.Checked = AutoStart.IsEnabled;
+        menu.Opening += (_, _) => BuildMenu(menu);
+        BuildMenu(menu);
 
         _icon = new NotifyIcon
         {
             Icon = _image,
-            Text = "DesktopFolders — папки програм на робочому столі",
+            Text = Loc.TrayTip,
             ContextMenuStrip = menu,
             Visible = true,
         };
     }
+
+    /// <summary>Called after the language changes (the tooltip is not rebuilt on its own).</summary>
+    public void UpdateTexts() => _icon.Text = Loc.TrayTip;
+
+    private static void BuildMenu(ContextMenuStrip menu)
+    {
+        menu.Items.Clear();
+        menu.Items.Add(Loc.NewFolder, null, (_, _) => App.Current.CreateFolder());
+
+        var autoStart = new ToolStripMenuItem(Loc.StartWithWindows) { Checked = AutoStart.IsEnabled };
+        autoStart.Click += (_, _) => ToggleAutoStart();
+        menu.Items.Add(autoStart);
+
+        var language = new ToolStripMenuItem(Loc.LanguageMenu);
+        foreach (var (code, name) in Languages)
+        {
+            var item = new ToolStripMenuItem(name) { Checked = App.Current.Language == code };
+            item.Click += (_, _) => App.Current.SetLanguage(code);
+            language.DropDownItems.Add(item);
+        }
+        menu.Items.Add(language);
+
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add(Loc.RemoveEverything, null, (_, _) => App.Current.UninstallAndExit());
+        menu.Items.Add(Loc.ExitShort, null, (_, _) => App.Current.ExitApp());
+    }
+
+    /// <summary>Each language is named in itself, so it can be found whatever is selected now.</summary>
+    public static readonly (string Code, string Name)[] Languages =
+    [
+        (Loc.English, "English"),
+        (Loc.Ukrainian, "Українська"),
+    ];
 
     public static void ToggleAutoStart()
     {
@@ -43,7 +69,7 @@ public sealed class TrayIcon : IDisposable
         }
         catch (Exception ex)
         {
-            System.Windows.MessageBox.Show($"Не вдалося змінити автозапуск.\n\n{ex.Message}", "DesktopFolders");
+            System.Windows.MessageBox.Show(Loc.CannotChangeAutostart(ex.Message), "DesktopFolders");
         }
     }
 

@@ -69,7 +69,7 @@ public static class AutoStart
 
     private static void CreateTask()
     {
-        var exe = LaunchPath ?? throw new InvalidOperationException("Не вдалося визначити шлях до програми.");
+        var exe = LaunchPath ?? throw new InvalidOperationException(Loc.NoProgramPath);
         var user = SecurityElement.Escape(UserId);
 
         var xml = $"""
@@ -143,13 +143,13 @@ public static class AutoStart
         foreach (var arg in args)
             info.ArgumentList.Add(arg);
 
-        using var process = Process.Start(info) ?? throw new InvalidOperationException("Не вдалося запустити schtasks.exe.");
+        using var process = Process.Start(info) ?? throw new InvalidOperationException(Loc.SchtasksFailed);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEndAsync();
         if (!process.WaitForExit(15000))
         {
             try { process.Kill(); } catch { }
-            return (-1, "schtasks.exe не відповідає.");
+            return (-1, Loc.SchtasksHung);
         }
         return (process.ExitCode, (stdout.Result + stderr.Result).Trim());
     }

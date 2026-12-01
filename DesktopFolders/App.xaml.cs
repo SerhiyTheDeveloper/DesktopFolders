@@ -34,6 +34,10 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        // Read first: even --uninstall talks to the user in their language.
+        _config = ConfigStore.Load();
+        Loc.Language = Loc.Normalize(_config.Language);
+
         if (e.Args.Any(a => a.Equals("--uninstall", StringComparison.OrdinalIgnoreCase)))
         {
             RunUninstall(alreadyRunningCheck: true);
@@ -54,10 +58,9 @@ public partial class App : Application
         StartupLog.AddLauncherInfo(Environment.GetEnvironmentVariable("DESKTOPFOLDERS_LAUNCHER"));
         StartupLog.Mark("WPF started, running app code");
 
-        _config = ConfigStore.Load();
         _config.Folders.RemoveAll(f => f is null);
         if (_config.Folders.Count == 0)
-            _config.Folders.Add(new FolderModel { Name = "Папка" });
+            _config.Folders.Add(new FolderModel { Name = Loc.DefaultFolderName });
         ShortcutStore.AdoptExisting(_config);
         StartupLog.Mark($"config loaded ({_config.Folders.Count} folders)");
 
@@ -333,7 +336,7 @@ public partial class App : Application
 
     public void CreateFolder()
     {
-        var folder = new FolderModel { Name = UniqueName("Нова папка") };
+        var folder = new FolderModel { Name = UniqueName(Loc.NewFolderName) };
         _config.Folders.Add(folder);
         ShowWidget(folder);
         SaveConfig();
@@ -344,8 +347,7 @@ public partial class App : Application
     {
         if (folder.Apps.Count > 0)
         {
-            var answer = MessageBox.Show(
-                $"Видалити папку «{folder.Name}»?\n\nСамі програми не видаляються — зникне лише папка з робочого столу.",
+            var answer = MessageBox.Show(Loc.ConfirmDeleteFolder(folder.Name),
                 "DesktopFolders", MessageBoxButton.YesNo, MessageBoxImage.Question);
             if (answer != MessageBoxResult.Yes)
                 return;
@@ -375,13 +377,18 @@ public partial class App : Application
         Refresh(folder);
     }
 
-    /// <summary>Adds files/shortcuts/folders, respecting the 9-app limit. Returns how many were added.</summary>
-    public int AddApps(FolderModel folder, IEnumerable<string> paths)
+    /// <summary>
+    /// Adds files/shortcuts/folders, respecting the 9-app limit. Returns how many were added.
+    /// With <paramref name="moveFromDesktop"/> (drag and drop), desktop shortcuts that went into
+    /// the folder leave the desktop, like moving an app into a folder on a phone.
+    /// </summary>
+    public int AddApps(FolderModel folder, IEnumerable<string> paths, bool moveFromDesktop = false)
     {
         if (_uninstalling)
             return 0; // Would copy shortcuts into the folder being deleted.
         int added = 0;
         bool hitLimit = false;
+        var leaveDesktop = new List<string>();
 
         foreach (var raw in paths)
         {
@@ -396,11 +403,14 @@ public partial class App : Application
                 break;
             }
 
-            // Shortcuts are copied into the folder, so deleting them from the desktop later is fine.
+            // Shortcuts are copied into the folder, so deleting them from the desktop is fine.
             var app = AppEntry.FromPath(path);
             app.Path = ShortcutStore.Adopt(path);
             folder.Apps.Add(app);
             added++;
+
+            if (moveFromDesktop && ShortcutStore.IsOwned(app.Path) && DesktopShortcuts.IsDesktopShortcut(path))
+                leaveDesktop.Add(path);
         }
 
         if (added > 0)
@@ -409,13 +419,77 @@ public partial class App : Application
             Refresh(folder);
         }
 
+        if (leaveDesktop.Count > 0)
+        {
+            // After the drop has finished: the drag source (Explorer) may still hold the file.
+            Dispatcher.BeginInvoke(() => RemoveFromDesktop(leaveDesktop), DispatcherPriority.Background);
+        }
+
         if (hitLimit)
         {
-            MessageBox.Show($"У папці може бути не більше {FolderModel.MaxApps} програм.",
+            MessageBox.Show(Loc.FolderFull(FolderModel.MaxApps),
                 "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Information);
         }
 
         return added;
+    }
+
+    /// <summary>
+    /// Desktop shortcuts that now live in a folder go to the Recycle Bin. Shortcuts shared by all
+    /// users need administrator rights to remove, so those stay and the user is told.
+    /// </summary>
+    private void RemoveFromDesktop(List<string> shortcuts)
+    {
+        var kept = shortcuts
+            .Where(p => File.Exists(p) && !DesktopShortcuts.MoveToRecycleBin(p))
+            .Select(p => "• " + Path.GetFileNameWithoutExtension(p))
+            .ToList();
+
+        if (kept.Count > 0)
+        {
+            MessageBox.Show(Loc.SharedShortcutsKept(string.Join("\n", kept)),
+                "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+    }
+
+    public void RenameApp(FolderModel folder, AppEntry app, string name)
+    {
+        name = name.Trim();
+        if (name.Length == 0 || name == app.Name || !folder.Apps.Contains(app))
+            return;
+        app.Name = name.Length > 40 ? name[..40] : name;
+        SaveConfig();
+        Refresh(folder);
+    }
+
+    /// <summary>Changes the order of the apps in a folder (dragging inside the opened folder).</summary>
+    public void MoveApp(FolderModel folder, int from, int to)
+    {
+        if (from < 0 || from >= folder.Apps.Count || to < 0 || to >= folder.Apps.Count || from == to)
+            return;
+        var app = folder.Apps[from];
+        folder.Apps.RemoveAt(from);
+        folder.Apps.Insert(to, app);
+        SaveConfig();
+        Refresh(folder);
+    }
+
+    public string Language => Loc.Language;
+
+    public void SetLanguage(string language)
+    {
+        language = Loc.Normalize(language);
+        if (language == Loc.Language)
+            return;
+        Loc.Language = language;
+        _config.Language = language;
+        SaveConfig();
+
+        // Menus are built when they open; tooltips and the opened folder need a refresh.
+        foreach (var widget in _widgets.Values)
+            widget.Refresh();
+        _panel?.Refresh();
+        _tray?.UpdateTexts();
     }
 
     public void RemoveApp(FolderModel folder, AppEntry app)
@@ -470,7 +544,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не вдалося запустити «{app.Name}».\n\n{ex.Message}",
+            MessageBox.Show(Loc.CannotLaunch(app.Name, ex.Message),
                 "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Warning);
             return false;
         }
@@ -481,8 +555,8 @@ public partial class App : Application
         var startMenu = Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms);
         var dialog = new OpenFileDialog
         {
-            Title = "Виберіть програму або ярлик",
-            Filter = "Програми та ярлики (*.exe;*.lnk;*.url;*.appref-ms)|*.exe;*.lnk;*.url;*.appref-ms|Усі файли (*.*)|*.*",
+            Title = Loc.PickAppTitle,
+            Filter = Loc.PickAppFilter,
             Multiselect = true,
             DereferenceLinks = false, // Keep .lnk files as they are — that's what Start menu entries are.
             InitialDirectory = Directory.Exists(startMenu)
@@ -519,7 +593,7 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не вдалося зберегти налаштування.\n\n{ex.Message}",
+            MessageBox.Show(Loc.CannotSave(ex.Message),
                 "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -534,16 +608,12 @@ public partial class App : Application
         if (alreadyRunningCheck && Mutex.TryOpenExisting(MutexName, out var existing))
         {
             existing.Dispose();
-            MessageBox.Show("DesktopFolders зараз запущено.\n\nСпершу закрийте його: значок у треї → «Вийти», а потім повторіть.",
+            MessageBox.Show(Loc.AlreadyRunning,
                 "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
-        var answer = MessageBox.Show(
-            "Прибрати DesktopFolders з цього ПК?\n\n" +
-            "• вимкнеться автозапуск;\n" +
-            $"• видалиться папка з налаштуваннями ({ConfigStore.DataDir}).\n\n" +
-            "Ваші програми не зачіпаються. Саму папку з програмою DesktopFolders після цього можна просто видалити.",
+        var answer = MessageBox.Show(Loc.ConfirmUninstall(ConfigStore.DataDir),
             "DesktopFolders", MessageBoxButton.YesNo, MessageBoxImage.Question);
         if (answer != MessageBoxResult.Yes)
             return;
@@ -564,12 +634,12 @@ public partial class App : Application
         }
         catch (Exception ex)
         {
-            MessageBox.Show($"Не вдалося видалити {ConfigStore.DataDir}:\n{ex.Message}",
+            MessageBox.Show(Loc.CannotDelete(ConfigStore.DataDir, ex.Message),
                 "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
-        MessageBox.Show("Готово. Усі налаштування DesktopFolders прибрано.",
+        MessageBox.Show(Loc.UninstallDone,
             "DesktopFolders", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
