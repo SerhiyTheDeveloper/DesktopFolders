@@ -1,0 +1,69 @@
+# Builds DesktopFolders on GitHub's Windows machines.
+#
+# - push to main / manual run: build both variants and keep the zips as a downloadable artifact
+#   for a week (a quick check that everything still builds);
+# - push of a tag v*  (e.g. v0.4.0): the same, plus a DRAFT release with the zips, SHA256SUMS.txt
+#   and a description made from that version's section of CHANGELOG.md. Review and publish it by hand.
+#
+# Releasing a new version:
+#   1. bump <Version> in both .csproj files and add a "## vX.Y.Z" section to CHANGELOG.md, commit;
+#   2. git tag vX.Y.Z && git push origin vX.Y.Z;
+#   3. open the draft under Releases, check it, Publish.
+
+name: Build & release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write # creating the draft release
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build both variants
+        shell: pwsh
+        run: |
+          ./publish.ps1 -Output out/fd/DesktopFolders
+          ./publish.ps1 -Output out/sc/DesktopFolders -SelfContained
+
+      - name: Pack zips
+        shell: pwsh
+        run: |
+          $name = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { "dev-$($env:GITHUB_SHA.Substring(0, 7))" }
+          New-Item -ItemType Directory dist | Out-Null
+          # Windows' own tar (not Git's GNU tar, which is also on PATH and can't write zips).
+          $tar = "$env:SystemRoot\System32\tar.exe"
+          & $tar -a -c -f "dist/DesktopFolders-$name-win-x64.zip" -C out/fd DesktopFolders
+          & $tar -a -c -f "dist/DesktopFolders-$name-win-x64-self-contained.zip" -C out/sc DesktopFolders
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: DesktopFolders-${{ github.ref_name }}
+          path: dist/*.zip
+          retention-days: 7
+
+      - name: Release notes
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        run: ./.github/scripts/release-notes.ps1 -Tag $env:GITHUB_REF_NAME -ZipDir dist -Output dist/notes.md
+
+      - name: Create draft release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files = (Get-ChildItem dist/*.zip).FullName + (Resolve-Path dist/SHA256SUMS.txt).Path
+          gh release create $env:GITHUB_REF_NAME @files --draft --title "DesktopFolders $env:GITHUB_REF_NAME" --notes-file dist/notes.md

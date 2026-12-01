@@ -131,6 +131,16 @@ dotnet run --project DesktopFolders
 | `TrayIcon.cs` | значок у треї та його меню |
 | `Native.cs` | оголошення функцій WinAPI |
 
+## Як випустити нову версію
+
+Релізи збирає GitHub Actions (`.github/workflows/release.yml`):
+
+1. Підніміть `<Version>` у `DesktopFolders/DesktopFolders.csproj` і `DesktopFolders.Launcher/DesktopFolders.Launcher.csproj` та опишіть зміни в новому розділі `## vX.Y.Z` файлу [CHANGELOG.md](CHANGELOG.md). Закомітьте й запуште.
+2. Поставте тег: `git tag vX.Y.Z` і `git push origin vX.Y.Z`.
+3. GitHub збере обидва zip і створить **чернетку** релізу з ними, `SHA256SUMS.txt` та описом із розділу CHANGELOG. Перегляньте її в Releases і натисніть Publish.
+
+Кожен push у `main` теж збирається, а zip-архіви з цього запуску тиждень можна завантажити на вкладці Actions.
+
 ## Ліцензія
 
 MIT, див. [LICENSE](LICENSE).

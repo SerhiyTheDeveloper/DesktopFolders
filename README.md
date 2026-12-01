@@ -131,6 +131,16 @@ The widget is an ordinary transparent window. It is owned by Explorer's desktop 
 | `TrayIcon.cs` | tray icon and its menu |
 | `Native.cs` | WinAPI declarations |
 
+## Releasing a new version
+
+Releases are built by GitHub Actions (`.github/workflows/release.yml`):
+
+1. Bump `<Version>` in `DesktopFolders/DesktopFolders.csproj` and `DesktopFolders.Launcher/DesktopFolders.Launcher.csproj`, and describe the changes in a new `## vX.Y.Z` section of [CHANGELOG.md](CHANGELOG.md). Commit and push.
+2. Tag the commit: `git tag vX.Y.Z` and `git push origin vX.Y.Z`.
+3. GitHub builds both zips and creates a **draft** release with them, `SHA256SUMS.txt` and a description made from the CHANGELOG section. Review it under Releases and click Publish.
+
+Every push to `main` is built too, and the zips can be downloaded from that run on the Actions tab for a week.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).

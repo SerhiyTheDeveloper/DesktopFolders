@@ -13,7 +13,7 @@
     <AssemblyName>DesktopFolders</AssemblyName>
     <RootNamespace>DesktopFolders.Launcher</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
-    <Version>0.3.0</Version>
+    <Version>0.4.0</Version>
 
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
     <PublishAot>true</PublishAot>
